@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import { Search, Monitor, Wrench, Shield, Users, Boxes, FileText, Home } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { withBase } from "@/lib/utils";
 
 const nav = [
   { href: "/dashboard", label: "Dashboard", icon: Home, group: "Módulos" },
@@ -21,8 +21,6 @@ export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [equipos, setEquipos] = useState<{ id_equipo: string; codigo_patrimonial: string; codigo_barras: string; numero_serie: string | null }[]>([]);
-  // const router = useRouter();
-
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -72,7 +70,7 @@ export function CommandPalette() {
               {nav.filter((n) => n.label.toLowerCase().includes(query.toLowerCase())).map((n) => (
                 <Command.Item
                   key={n.href}
-                  onSelect={() => { window.location.href = "/SISTEMA-DE-REGISTRO-DE-EQUIPOS" + n.href + "/"; }}
+                  onSelect={() => { window.location.href = withBase(`${n.href}/`); }}
                   className="flex items-center gap-2 px-2 py-1.5 rounded cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 text-sm"
                 >
                   <n.icon size={14} /> {n.label}
@@ -83,7 +81,7 @@ export function CommandPalette() {
               {filteredEquipos.map((e) => (
                 <Command.Item
                   key={e.id_equipo}
-                  onSelect={() => { window.location.href = `/SISTEMA-DE-REGISTRO-DE-EQUIPOS/equipos/?eq=${e.id_equipo}`; }}
+                  onSelect={() => { window.location.href = withBase(`/equipos/?eq=${encodeURIComponent(e.id_equipo)}`); }}
                   className="flex items-center gap-2 px-2 py-1.5 rounded cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-mono"
                 >
                   <Monitor size={14} /> {e.codigo_patrimonial} <span className="text-slate-400 text-xs">{e.codigo_barras}</span>

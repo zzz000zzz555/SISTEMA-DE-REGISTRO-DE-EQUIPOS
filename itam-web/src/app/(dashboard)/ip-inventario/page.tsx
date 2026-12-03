@@ -1,25 +1,26 @@
 "use client";
 
-import { useState } from "react";
-import { Plus } from "lucide-react";
-import { ModuloTable } from "@/components/modulos/ModuloTable";
+import { useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { IPInventarioClient, type IPInventarioItem } from "@/components/ip/IPInventarioClient";
 
 export default function IPInventarioPage() {
-  const [modalOpen, setModalOpen] = useState(false);
-  
-  const handleNavigate = () => {
-    window.location.href = "/dashboard/equipos";
-  };
-  
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-200">Matriz IP / Subredes</h1>
-        <button onClick={handleNavigate} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium">
-          <Plus size={16} /> Nueva Subred
-        </button>
-      </div>
-      <ModuloTable modulo="ip-inventario" />
-    </div>
-  );
+  const [items, setItems] = useState<IPInventarioItem[] | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const sb = createClient();
+    sb.from("ip_inventario").select("*").order("ip_completa").then(({ data, error: queryError }) => {
+      if (queryError) {
+        setError(queryError.message);
+        setItems([]);
+        return;
+      }
+      setItems(data ?? []);
+    });
+  }, []);
+
+  if (items === null) return <div className="text-slate-400">Cargando inventario IP...</div>;
+  if (error) return <div role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">No se pudo cargar el inventario IP: {error}</div>;
+  return <IPInventarioClient items={items} />;
 }

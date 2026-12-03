@@ -5,28 +5,65 @@ import { Plus, Eye, Pencil, Ban, Trash2, Search } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Pagination, usePagination } from "@/components/ui/Pagination";
 
-export function MantenimientosClient({ mantenimientos: initial, equipos, usuarios }: { mantenimientos: any[]; equipos: { id_equipo: string; codigo_patrimonial: string }[]; usuarios: { id_usuario: string; username: string; nombres: string; apellidos: string }[] }) {
+type Mantenimiento = {
+  id_mantenimiento: string;
+  id_equipo: string | null;
+  id_tecnico_responsable: string | null;
+  codigo_patrimonial?: string | null;
+  responsable_bien?: string | null;
+  sugerencia_observacion?: string | null;
+  anydesk_teamviewer?: string | null;
+  sede?: string | null;
+  denominacion?: string | null;
+  tipo_mantenimiento: string;
+  descripcion_falla: string;
+  trabajo_realizado: string | null;
+  estado_servicio: string;
+  fecha_registro: string | null;
+  fecha_finalizacion?: string | null;
+};
+
+export function MantenimientosClient({ mantenimientos: initial, equipos, usuarios }: { mantenimientos: Mantenimiento[]; equipos: { id_equipo: string; codigo_patrimonial: string }[]; usuarios: { id_usuario: string; username: string; nombres: string; apellidos: string }[] }) {
   const [items, setItems] = useState(initial);
   const [open, setOpen] = useState(false);
-  const [viewItem, setViewItem] = useState<any | null>(null);
-  const [editItem, setEditItem] = useState<any | null>(null);
+  const [viewItem, setViewItem] = useState<Mantenimiento | null>(null);
+  const [editItem, setEditItem] = useState<Mantenimiento | null>(null);
+  const [saveError, setSaveError] = useState("");
+  const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [form, setForm] = useState({ id_equipo: "", tipo: "PREVENTIVO", falla: "", trabajo: "", tecnico: "" });
   const [editForm, setEditForm] = useState({ falla: "", trabajo: "", estado: "EN_PROCESO" });
 
   async function save() {
-    const sb = createClient();
-    const { data } = await sb.from("mantenimientos").insert({
-      ...(form.id_equipo ? { id_equipo: form.id_equipo } : {}),
-      tipo_mantenimiento: form.tipo,
-      descripcion_falla: form.falla,
-      trabajo_realizado: form.trabajo,
-      id_tecnico_responsable: (await sb.from("usuarios").select("id_usuario").eq("username", "admin").single()).data?.id_usuario,
-      fecha_registro: new Date().toISOString(),
-      estado_servicio: "EN_PROCESO",
-    }).select().single();
-    if (data) setItems((x) => [data, ...x]);
-    setOpen(false);
+    setSaveError("");
+    if (!form.id_equipo || !form.falla.trim()) {
+      setSaveError("Selecciona un equipo e indica la descripción de la falla.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const sb = createClient();
+      const { data: adminUser, error: userError } = await sb.from("usuarios").select("id_usuario").eq("username", "admin").single();
+      if (userError || !adminUser) throw userError ?? new Error("No se encontró el técnico requerido para registrar el mantenimiento.");
+      const { data, error } = await sb.from("mantenimientos").insert({
+        id_equipo: form.id_equipo,
+        tipo_mantenimiento: form.tipo,
+        descripcion_falla: form.falla.trim(),
+        trabajo_realizado: form.trabajo || null,
+        id_tecnico_responsable: adminUser.id_usuario,
+        fecha_registro: new Date().toISOString(),
+        estado_servicio: "EN_PROCESO",
+      }).select().single();
+      if (error) throw error;
+      if (!data) throw new Error("La base de datos no devolvió el mantenimiento creado.");
+      setItems((x) => [data, ...x]);
+      setOpen(false);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "No se pudo registrar el mantenimiento.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function saveEdit() {
@@ -42,13 +79,13 @@ export function MantenimientosClient({ mantenimientos: initial, equipos, usuario
     setEditItem(null);
   }
 
-  async function anular(m: any) {
+  async function anular(m: Mantenimiento) {
     const sb = createClient();
     await sb.from("mantenimientos").update({ estado_servicio: "IRREPARABLE", fecha_finalizacion: new Date().toISOString() }).eq("id_mantenimiento", m.id_mantenimiento);
     setItems((x) => x.map((item) => item.id_mantenimiento === m.id_mantenimiento ? { ...item, estado_servicio: "IRREPARABLE" } : item));
   }
 
-  async function eliminar(m: any) {
+  async function eliminar(m: Mantenimiento) {
     if (!confirm("¿Eliminar este mantenimiento?")) return;
     const sb = createClient();
     await sb.from("mantenimientos").delete().eq("id_mantenimiento", m.id_mantenimiento);
@@ -62,8 +99,8 @@ export function MantenimientosClient({ mantenimientos: initial, equipos, usuario
     return "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300";
   };
 
-  const equipoCP = (m: any) => m.codigo_patrimonial ?? equipos.find((e) => e.id_equipo === m.id_equipo)?.codigo_patrimonial ?? m.id_equipo ?? "—";
-  const tecnicoNombre = (m: any) => usuarios.find((u) => u.id_usuario === m.id_tecnico_responsable)?.username ?? m.responsable_bien ?? "—";
+  const equipoCP = (m: Mantenimiento) => m.codigo_patrimonial ?? equipos.find((e) => e.id_equipo === m.id_equipo)?.codigo_patrimonial ?? m.id_equipo ?? "—";
+  const tecnicoNombre = (m: Mantenimiento) => usuarios.find((u) => u.id_usuario === m.id_tecnico_responsable)?.username ?? m.responsable_bien ?? "—";
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -86,7 +123,7 @@ export function MantenimientosClient({ mantenimientos: initial, equipos, usuario
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Mantenimientos</h1>
-        <button onClick={() => setOpen(true)} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium">
+        <button onClick={() => { setSaveError(""); setOpen(true); }} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium">
           <Plus size={16} /> Nuevo
         </button>
       </div>
@@ -172,8 +209,9 @@ export function MantenimientosClient({ mantenimientos: initial, equipos, usuario
             <textarea placeholder="Descripción de falla" value={form.falla} onChange={(e) => setForm({ ...form, falla: e.target.value })} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm" rows={2} />
             <textarea placeholder="Trabajo realizado" value={form.trabajo} onChange={(e) => setForm({ ...form, trabajo: e.target.value })} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm" rows={2} />
             <div className="flex gap-2 justify-end">
-              <button onClick={() => setOpen(false)} className="px-4 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300">Cancelar</button>
-              <button onClick={save} className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm">Guardar</button>
+              {saveError && <p role="alert" className="mr-auto text-sm text-red-600 dark:text-red-400">{saveError}</p>}
+              <button onClick={() => setOpen(false)} disabled={saving} className="px-4 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 disabled:opacity-60">Cancelar</button>
+              <button onClick={save} disabled={saving} className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm disabled:opacity-60">{saving ? "Guardando..." : "Guardar"}</button>
             </div>
           </div>
         </div>

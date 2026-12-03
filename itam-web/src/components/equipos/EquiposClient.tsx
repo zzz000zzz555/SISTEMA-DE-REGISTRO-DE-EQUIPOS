@@ -73,6 +73,8 @@ export function EquiposClient(props: {
   const [actaModal, setActaModal] = useState<InventarioView | null>(null);
   const [hwModal, setHwModal] = useState(false);
   const [hwStatus, setHwStatus] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [saving, setSaving] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [viewEquipo, setViewEquipo] = useState<InventarioView | null>(null);
 
@@ -136,8 +138,18 @@ export function EquiposClient(props: {
   const pcs = inventario.filter((e) => e.categoria === "PC/Workstation");
 
   async function saveEquipo() {
-    const admin = createClient();
-    const { data, error } = await admin.from("equipos").insert({
+    setSaveError("");
+    if (!form.codigo_patrimonial.trim() || !form.codigo_barras.trim() || !form.id_categoria || !form.id_marca || !form.id_estado || !form.id_ubicacion_actual) {
+      setSaveError("Completa código patrimonial, código de barras, categoría, marca, estado y ubicación.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const admin = createClient();
+      const { data: adminUser, error: adminError } = await admin.from("usuarios").select("id_usuario").eq("username", "admin").single();
+      if (adminError || !adminUser) throw adminError ?? new Error("No se encontró el usuario administrador requerido para registrar el equipo.");
+      const { data, error } = await admin.from("equipos").insert({
       codigo_patrimonial: form.codigo_patrimonial,
       codigo_barras: form.codigo_barras,
       numero_serie: form.numero_serie || null,
@@ -170,20 +182,29 @@ export function EquiposClient(props: {
       fecha_donacion: form.fecha_donacion || null,
       fecha_alta: form.fecha_alta || null,
       observaciones: form.observaciones || null,
-      registrado_por: (await admin.from("usuarios").select("id_usuario").eq("username", "admin").single()).data?.id_usuario,
-    }).select().single();
-    if (data) {
-      const { data: full } = await admin.from("vista_inventario_completo").select("*").eq("id_equipo", (data as { id_equipo: string }).id_equipo).single();
-      if (full) setInventario((inv) => [full as InventarioView, ...inv]);
+      registrado_por: adminUser.id_usuario,
+      }).select().single();
+      if (error) throw error;
+      if (!data) throw new Error("La base de datos no devolvió el equipo creado.");
+      const { data: full, error: viewError } = await admin.from("vista_inventario_completo").select("*").eq("id_equipo", data.id_equipo).single();
+      setModalOpen(false);
+      if (viewError || !full) {
+        setSaveError(`Equipo registrado correctamente, pero no se pudo actualizar su ficha: ${viewError?.message ?? "registro no disponible en la vista"}.`);
+        return;
+      }
+      setInventario((inv) => [full as InventarioView, ...inv]);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "No se pudo registrar el equipo.");
+    } finally {
+      setSaving(false);
     }
-    setModalOpen(false);
   }
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-200">Inventario de Equipos</h1>
-        <button onClick={() => setModalOpen(true)} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium">
+        <button onClick={() => { setSaveError(""); setModalOpen(true); }} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium">
           <Plus size={16} /> Nuevo Equipo
         </button>
         <button onClick={() => { setHwModal(true); setHwStatus(""); }} className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium">
@@ -237,13 +258,13 @@ export function EquiposClient(props: {
               { header: "Observaciones", key: "observaciones", width: 30 },
               { header: "Info. Técnico", key: "informacion_tecnico", width: 30 },
             ];
-            const cats = [...new Set(rows.map((e: any) => e.categoria ?? "Otros"))];
+            const cats = [...new Set(rows.map((e) => e.categoria ?? "Otros"))];
             return cats.map((cat: string) => ({
               name: String(cat).slice(0, 31),
               title: "Inventario - " + cat,
               columns: cols,
-              rows: rows.filter((e: any) => (e.categoria ?? "Otros") === cat) as unknown as Record<string, unknown>[],
-              summary: [{ label: "Total registros", value: rows.filter((e: any) => (e.categoria ?? "Otros") === cat).length }],
+              rows: rows.filter((e) => (e.categoria ?? "Otros") === cat) as unknown as Record<string, unknown>[],
+              summary: [{ label: "Total registros", value: rows.filter((e) => (e.categoria ?? "Otros") === cat).length }],
             }));
           })(),
           filename: "BERU_Reporte_Inventario_" + new Date().toISOString().slice(0,10) + ".xlsx",
@@ -252,6 +273,7 @@ export function EquiposClient(props: {
           <Download size={16} /> Exportar Excel
         </button>
       </div>
+      {saveError && !modalOpen && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">{saveError}</p>}
 
       <div className="glass-card rounded-xl p-4 flex flex-wrap gap-3">
         <div className="flex items-center gap-2 border rounded-lg px-3 py-1.5 flex-1 min-w-[200px]">
@@ -468,9 +490,10 @@ export function EquiposClient(props: {
 
             <textarea placeholder="Observaciones" value={form.observaciones} onChange={(e) => setForm({ ...form, observaciones: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm" rows={2} />
 
+            {saveError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{saveError}</p>}
             <div className="flex gap-2 justify-end">
-              <button onClick={() => setModalOpen(false)} className="px-4 py-2 border rounded-lg text-sm">Cancelar</button>
-              <button onClick={saveEquipo} className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm">Guardar</button>
+              <button onClick={() => setModalOpen(false)} disabled={saving} className="px-4 py-2 border rounded-lg text-sm disabled:opacity-60">Cancelar</button>
+              <button onClick={saveEquipo} disabled={saving} className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm disabled:opacity-60">{saving ? "Guardando..." : "Guardar"}</button>
             </div>
           </div>
         </div>

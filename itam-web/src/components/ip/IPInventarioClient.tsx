@@ -11,11 +11,36 @@ const ESTADO_COLORS: Record<string, string> = {
   RESERVADO: "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300",
 };
 
-export function IPInventarioClient({ items: initial }: { items: any[] }) {
+export type IPInventarioItem = {
+  id_ip: string;
+  subred_tab: string;
+  octeto_3: number;
+  octeto_4: number;
+  ip_completa: string;
+  estado: string;
+  tipo_dispositivo: string | null;
+  fisico_virtual: string | null;
+  codigo_patrimonial: string | null;
+  ubicacion: string | null;
+  marca: string | null;
+  nombre_equipo: string | null;
+  usuario_windows: string | null;
+  anydesk: string | null;
+  rustdesk: string | null;
+  clave_anydesk: string | null;
+  personal_asignado: string | null;
+  observacion: string | null;
+};
+
+export function IPInventarioClient({ items: initial }: { items: IPInventarioItem[] }) {
   const [items, setItems] = useState(initial);
   const [subred, setSubred] = useState("IP0");
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     subred_tab: "IP0", octeto_4: 1, tipo_dispositivo: "", fisico_virtual: "FISICO",
     codigo_patrimonial: "", ubicacion: "", marca: "", nombre_equipo: "", usuario_windows: "",
@@ -35,40 +60,135 @@ export function IPInventarioClient({ items: initial }: { items: any[] }) {
     setPage(1);
   }, [subred, search, setPage]);
 
-  const ipCompleta = `172.16.${subred.replace("IP", "")}.${form.octeto_4}`;
+  const ipCompleta = `172.16.${form.subred_tab.replace("IP", "")}.${form.octeto_4}`;
 
-  async function save() {
-    const sb = createClient();
-    const oct3 = parseInt(subred.replace("IP", ""));
-    const { data } = await sb.from("ip_inventario").upsert({
-      subred_tab: subred,
-      octeto_1: 172, octeto_2: 16, octeto_3: oct3, octeto_4: form.octeto_4,
-      ip_completa: ipCompleta,
-      estado: form.estado,
-      tipo_dispositivo: form.tipo_dispositivo || null,
-      fisico_virtual: form.fisico_virtual,
-      codigo_patrimonial: form.codigo_patrimonial || null,
-      ubicacion: form.ubicacion || null,
-      marca: form.marca || null,
-      nombre_equipo: form.nombre_equipo || null,
-      usuario_windows: form.usuario_windows || null,
-      anydesk: form.anydesk || null,
-      rustdesk: form.rustdesk || null,
-      clave_anydesk: form.clave_anydesk || null,
-      personal_asignado: form.personal_asignado || null,
-      observacion: form.observacion || null,
-    }, { onConflict: "octeto_1,octeto_2,octeto_3,octeto_4" }).select().single();
-    if (data) {
-      setItems((prev) => {
-        const idx = prev.findIndex((i) => i.id_ip === data.id_ip);
-        if (idx >= 0) { const n = [...prev]; n[idx] = data; return n; }
-        return [data, ...prev];
-      });
+  function nextAvailableOctet(network: string) {
+    const free = items.find((item) => item.subred_tab === network && item.estado === "LIBRE");
+    if (free) return free.octeto_4;
+    const used = new Set(items.filter((item) => item.subred_tab === network).map((item) => item.octeto_4));
+    for (let octet = 1; octet <= 254; octet++) {
+      if (!used.has(octet)) return octet;
     }
-    setModalOpen(false);
+    return null;
   }
 
-  async function liberar(item: any) {
+  async function save() {
+    if (!Number.isInteger(form.octeto_4) || form.octeto_4 < 1 || form.octeto_4 > 254) {
+      setSaveError("El último octeto debe estar entre 1 y 254.");
+      return;
+    }
+
+    setSaving(true);
+    setSaveError("");
+    try {
+      const oct3 = Number(form.subred_tab.replace("IP", ""));
+      const payload = {
+        subred_tab: form.subred_tab,
+        octeto_1: 172,
+        octeto_2: 16,
+        octeto_3: oct3,
+        octeto_4: form.octeto_4,
+        ip_completa: ipCompleta,
+        estado: form.estado,
+        tipo_dispositivo: form.tipo_dispositivo || null,
+        fisico_virtual: form.fisico_virtual,
+        codigo_patrimonial: form.codigo_patrimonial || null,
+        ubicacion: form.ubicacion || null,
+        marca: form.marca || null,
+        nombre_equipo: form.nombre_equipo || null,
+        usuario_windows: form.usuario_windows || null,
+        anydesk: form.anydesk || null,
+        rustdesk: form.rustdesk || null,
+        clave_anydesk: form.clave_anydesk || null,
+        personal_asignado: form.personal_asignado || null,
+        observacion: form.observacion || null,
+      };
+      const existing = items.find((item) => item.octeto_3 === oct3 && item.octeto_4 === form.octeto_4);
+      if (!editingId && existing && existing.estado !== "LIBRE") {
+        throw new Error("Esta dirección IP ya está asignada. Selecciona una dirección libre.");
+      }
+
+      const sb = createClient();
+      const query = editingId
+        ? sb.from("ip_inventario").update(payload).eq("id_ip", editingId)
+        : existing
+          ? sb.from("ip_inventario").update(payload).eq("id_ip", existing.id_ip).eq("estado", "LIBRE")
+          : sb.from("ip_inventario").insert(payload);
+      const { data, error } = await query.select().single();
+      if (error) throw error;
+      if (!data) throw new Error("La IP dejó de estar libre o no se pudo recuperar el registro.");
+
+      setItems((prev) => {
+        const idx = prev.findIndex((item) => item.id_ip === data.id_ip);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = data;
+          return next;
+        }
+        return [data, ...prev];
+      });
+      setModalOpen(false);
+      setEditingId(null);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "No se pudo guardar la asignación IP.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function openNew() {
+    const octet = nextAvailableOctet(subred);
+    if (octet === null) {
+      setNotice("No hay direcciones IP disponibles en esta subred.");
+      return;
+    }
+    setNotice("");
+    setEditingId(null);
+    setSaveError("");
+    setForm({
+      subred_tab: subred,
+      octeto_4: octet,
+      tipo_dispositivo: "",
+      fisico_virtual: "FISICO",
+      codigo_patrimonial: "",
+      ubicacion: "",
+      marca: "",
+      nombre_equipo: "",
+      usuario_windows: "",
+      anydesk: "",
+      rustdesk: "",
+      clave_anydesk: "",
+      personal_asignado: "",
+      observacion: "",
+      estado: "OCUPADO",
+    });
+    setModalOpen(true);
+  }
+
+  function openEdit(item: (typeof items)[number]) {
+    setEditingId(item.id_ip);
+    setSaveError("");
+    setForm({
+      subred_tab: item.subred_tab,
+      octeto_4: item.octeto_4,
+      tipo_dispositivo: item.tipo_dispositivo ?? "",
+      fisico_virtual: item.fisico_virtual ?? "FISICO",
+      codigo_patrimonial: item.codigo_patrimonial ?? "",
+      ubicacion: item.ubicacion ?? "",
+      marca: item.marca ?? "",
+      nombre_equipo: item.nombre_equipo ?? "",
+      usuario_windows: item.usuario_windows ?? "",
+      anydesk: item.anydesk ?? "",
+      rustdesk: item.rustdesk ?? "",
+      clave_anydesk: item.clave_anydesk ?? "",
+      personal_asignado: item.personal_asignado ?? "",
+      observacion: item.observacion ?? "",
+      estado: item.estado,
+    });
+    setModalOpen(true);
+  }
+
+  async function liberar(item: IPInventarioItem) {
     const sb = createClient();
     await sb.from("ip_inventario").update({
       estado: "LIBRE", tipo_dispositivo: null, fisico_virtual: null, codigo_patrimonial: null,
@@ -86,10 +206,11 @@ export function IPInventarioClient({ items: initial }: { items: any[] }) {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Inventario IP — Subredes LAN</h1>
-        <button onClick={() => { setForm({ subred_tab: subred, octeto_4: 1, tipo_dispositivo: "", fisico_virtual: "FISICO", codigo_patrimonial: "", ubicacion: "", marca: "", nombre_equipo: "", usuario_windows: "", anydesk: "", rustdesk: "", clave_anydesk: "", personal_asignado: "", observacion: "", estado: "OCUPADO" }); setModalOpen(true); }} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium">
+        <button onClick={openNew} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium">
           <Plus size={16} /> Asignar IP
         </button>
       </div>
+      {notice && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">{notice}</p>}
 
       {/* Subred tabs */}
       <div className="flex gap-2 border-b border-slate-200 dark:border-slate-800">
@@ -151,14 +272,14 @@ export function IPInventarioClient({ items: initial }: { items: any[] }) {
                   <td className="px-3 py-2 text-slate-600 dark:text-slate-400 text-xs">{item.nombre_equipo ?? "—"}</td>
                   <td className="px-3 py-2 text-slate-600 dark:text-slate-400 text-xs">{item.usuario_windows ?? "—"}</td>
                   <td className="px-3 py-2 font-mono text-xs text-slate-600 dark:text-slate-400">
-                    {item.anydesk ? <button onClick={() => copyText(item.anydesk)} className="hover:text-indigo-600 dark:hover:text-indigo-400" title="Copiar">{item.anydesk}</button> : "—"}
+                    {item.anydesk ? <button onClick={() => copyText(String(item.anydesk))} className="hover:text-indigo-600 dark:hover:text-indigo-400" title="Copiar">{item.anydesk}</button> : "—"}
                   </td>
                   <td className="px-3 py-2 font-mono text-xs text-slate-600 dark:text-slate-400">{item.rustdesk ?? "—"}</td>
                   <td className="px-3 py-2 text-slate-600 dark:text-slate-400 text-xs truncate max-w-[100px]">{item.personal_asignado ?? "—"}</td>
                   <td className="px-3 py-2 text-slate-500 dark:text-slate-400 text-xs truncate max-w-[120px]">{item.observacion ?? "—"}</td>
                   <td className="px-3 py-2 text-right">
                     <div className="inline-flex gap-0.5">
-                      <button onClick={() => { setForm({ subred_tab: item.subred_tab, octeto_4: item.octeto_4, tipo_dispositivo: item.tipo_dispositivo ?? "", fisico_virtual: item.fisico_virtual ?? "FISICO", codigo_patrimonial: item.codigo_patrimonial ?? "", ubicacion: item.ubicacion ?? "", marca: item.marca ?? "", nombre_equipo: item.nombre_equipo ?? "", usuario_windows: item.usuario_windows ?? "", anydesk: item.anydesk ?? "", rustdesk: item.rustdesk ?? "", clave_anydesk: item.clave_anydesk ?? "", personal_asignado: item.personal_asignado ?? "", observacion: item.observacion ?? "", estado: item.estado }); setModalOpen(true); }} className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded text-indigo-600 dark:text-indigo-400" title="Editar">
+                      <button onClick={() => openEdit(item)} className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded text-indigo-600 dark:text-indigo-400" title="Editar">
                         <Pencil size={14} />
                       </button>
                       {item.estado !== "LIBRE" && (
@@ -193,7 +314,7 @@ export function IPInventarioClient({ items: initial }: { items: any[] }) {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">Subred</label>
-                <select value={form.subred_tab} onChange={(e) => setForm({ ...form, subred_tab: e.target.value })} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm">
+                <select value={form.subred_tab} onChange={(e) => setForm({ ...form, subred_tab: e.target.value, octeto_4: nextAvailableOctet(e.target.value) ?? form.octeto_4 })} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm">
                   {["IP0","IP1","IP2","IP3"].map((s) => <option key={s}>{s}</option>)}
                 </select>
               </div>
@@ -262,8 +383,9 @@ export function IPInventarioClient({ items: initial }: { items: any[] }) {
               </div>
             </div>
             <div className="flex gap-2 justify-end">
-              <button onClick={() => setModalOpen(false)} className="px-4 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300">Cancelar</button>
-              <button onClick={save} className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm">Guardar</button>
+              {saveError && <p role="alert" className="mr-auto text-sm text-red-600 dark:text-red-400">{saveError}</p>}
+              <button onClick={() => setModalOpen(false)} disabled={saving} className="px-4 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 disabled:opacity-60">Cancelar</button>
+              <button onClick={save} disabled={saving} className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm disabled:opacity-60">{saving ? "Guardando..." : "Guardar"}</button>
             </div>
           </div>
         </div>

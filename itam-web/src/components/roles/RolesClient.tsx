@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { Plus, Search, MoreVertical, Edit2, Copy, Power, Download } from "lucide-react";
+import { Plus, Search, MoreVertical, Edit2, Power, Download } from "lucide-react";
 import { exportToExcel } from "@/lib/excel";
 import { createClient } from "@/lib/supabase/client";
 import type { Rol, Modulo, Permiso } from "@/lib/types";
@@ -31,6 +31,8 @@ export function RolesClient({
   const [titulo, setTitulo] = useState("");
   const [selectedPerms, setSelectedPerms] = useState<Set<number>>(new Set());
   const [permSearch, setPermSearch] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const filtered = useMemo(() => {
     return roles.filter((r) => {
@@ -47,41 +49,61 @@ export function RolesClient({
     setEditing(null);
     setTitulo("");
     setSelectedPerms(new Set());
+    setSaveError("");
     setModalOpen(true);
   }
 
   function openEdit(r: Rol) {
     setEditing(r);
     setTitulo(r.nombre_rol);
+    setSaveError("");
     const s = new Set(rp.filter((x) => x.id_rol === r.id_rol).map((x) => x.id_permiso));
     setSelectedPerms(s);
     setModalOpen(true);
   }
 
   async function save() {
-    const admin = createClient();
-    if (editing) {
-      await admin.from("roles").update({ nombre_rol: titulo.toUpperCase() }).eq("id_rol", editing.id_rol);
-      await admin.from("roles_permisos").delete().eq("id_rol", editing.id_rol);
-      if (selectedPerms.size) {
-        await admin.from("roles_permisos").insert(
-          [...selectedPerms].map((pid) => ({ id_rol: editing.id_rol, id_permiso: pid, activo: true }))
-        );
-      }
-      setRoles((rs) => rs.map((r) => (r.id_rol === editing.id_rol ? { ...r, nombre_rol: titulo.toUpperCase() } : r)));
-      setRp((prev) => [...prev.filter((x) => x.id_rol !== editing.id_rol), ...[...selectedPerms].map((pid) => ({ id_rol: editing.id_rol, id_permiso: pid }))]);
-    } else {
-      const { data } = await admin.from("roles").insert({ nombre_rol: titulo.toUpperCase(), nivel_jerarquia: 10 }).select().single();
-      if (data) {
+    if (!titulo.trim()) {
+      setSaveError("Ingresa el nombre del rol.");
+      return;
+    }
+
+    setSaveError("");
+    setSaving(true);
+    try {
+      const admin = createClient();
+      if (editing) {
+        const { error: roleError } = await admin.from("roles").update({ nombre_rol: titulo.trim().toUpperCase() }).eq("id_rol", editing.id_rol);
+        if (roleError) throw roleError;
+        const { error: deleteError } = await admin.from("roles_permisos").delete().eq("id_rol", editing.id_rol);
+        if (deleteError) throw deleteError;
+        if (selectedPerms.size) {
+          const { error: permissionError } = await admin.from("roles_permisos").insert(
+            [...selectedPerms].map((pid) => ({ id_rol: editing.id_rol, id_permiso: pid, activo: true }))
+          );
+          if (permissionError) throw permissionError;
+        }
+        setRoles((rs) => rs.map((r) => (r.id_rol === editing.id_rol ? { ...r, nombre_rol: titulo.trim().toUpperCase() } : r)));
+        setRp((prev) => [...prev.filter((x) => x.id_rol !== editing.id_rol), ...[...selectedPerms].map((pid) => ({ id_rol: editing.id_rol, id_permiso: pid }))]);
+      } else {
+        const { data, error } = await admin.from("roles").insert({ nombre_rol: titulo.trim().toUpperCase(), nivel_jerarquia: 10 }).select().single();
+        if (error) throw error;
+        if (!data) throw new Error("La base de datos no devolvió el rol creado.");
         const newRol = data as Rol;
         setRoles((rs) => [...rs, newRol]);
+        setEditing(newRol);
         if (selectedPerms.size) {
-          await admin.from("roles_permisos").insert([...selectedPerms].map((pid) => ({ id_rol: newRol.id_rol, id_permiso: pid, activo: true })));
+          const { error: permissionError } = await admin.from("roles_permisos").insert([...selectedPerms].map((pid) => ({ id_rol: newRol.id_rol, id_permiso: pid, activo: true })));
+          if (permissionError) throw new Error(`El rol se creó, pero no se pudieron guardar sus permisos: ${permissionError.message}`);
           setRp((prev) => [...prev, ...[...selectedPerms].map((pid) => ({ id_rol: newRol.id_rol, id_permiso: pid }))]);
         }
       }
+      setModalOpen(false);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "No se pudo guardar el rol.");
+    } finally {
+      setSaving(false);
     }
-    setModalOpen(false);
   }
 
   async function toggleActivo(r: Rol) {
@@ -205,8 +227,9 @@ export function RolesClient({
                 placeholder="TÍTULO"
                 className="flex-1 border rounded-lg px-3 py-2 text-sm uppercase"
               />
-              <button onClick={save} className="bg-purple-600 hover:bg-purple-700 text-white px-5 py-2 rounded-lg text-sm font-medium">GUARDAR</button>
+              <button onClick={save} disabled={saving} className="bg-purple-600 hover:bg-purple-700 text-white px-5 py-2 rounded-lg text-sm font-medium disabled:opacity-60">{saving ? "GUARDANDO..." : "GUARDAR"}</button>
             </div>
+            {saveError && <p role="alert" className="px-4 pb-4 text-sm text-red-600 dark:text-red-400">{saveError}</p>}
             <div className="px-4 pb-2">
               <div className="flex items-center gap-2 border rounded-lg px-3 py-1.5">
                 <Search size={16} className="text-slate-400" />

@@ -12,6 +12,8 @@ export type ModuloConfig = {
   orderBy: string;
   filename: string;
   columns: ModuloColumn[];
+  requiredFields?: string[];
+  selectOptions?: Record<string, string[]>;
 };
 
 export const MODULOS: Record<string, ModuloConfig> = {
@@ -21,6 +23,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitle: "Módulo 1.1 · Evaluación técnica y conservación de bienes",
     orderBy: "numero_item",
     filename: "BERU_Informes_Tecnicos",
+    requiredFields: ["sede", "denominacion"],
     columns: [
       { key: "numero_item", header: "N°", width: 8 },
       { key: "codigo_patrimonial", header: "C.P.", width: 14 },
@@ -35,6 +38,10 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { key: "fecha_ingreso", header: "Ingreso", width: 12 },
       { key: "responsable_evaluacion", header: "Responsable", width: 20 },
     ],
+    selectOptions: {
+      estado_conservacion: ["BUENO", "REGULAR", "MALO"],
+      estado_bien: ["OPERATIVO", "INOPERATIVO", "MALO"],
+    },
   },
   almacen: {
     table: "almacen_computo",
@@ -42,6 +49,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitle: "Módulo 1.3 · Ingresos, salidas y préstamos de equipos",
     orderBy: "numero_item",
     filename: "BERU_Almacen_Computo",
+    requiredFields: ["tipo_equipo", "fecha_ingreso"],
     columns: [
       { key: "numero_item", header: "N°", width: 8 },
       { key: "codigo_patrimonial", header: "C.P.", width: 14 },
@@ -57,6 +65,11 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { key: "estado_equipo_salida", header: "Est. Salida", width: 14, badge: true },
       { key: "condicion_prestamo", header: "Condición", width: 14 },
     ],
+    selectOptions: {
+      estado_ingreso: ["OPERATIVO", "INOPERATIVO", "REGULAR", "MALO"],
+      estado_equipo_salida: ["OPERATIVO", "INOPERATIVO"],
+      condicion_prestamo: ["TEMPORAL", "DEFINITIVO", "CAMBIO", "DEVUELTO"],
+    },
   },
   monitores: {
     table: "inventario_monitores",
@@ -64,6 +77,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitle: "Módulo 3.2 · Ámbito HH y PERIFERIE",
     orderBy: "item",
     filename: "BERU_Monitores",
+    requiredFields: ["ambito"],
     columns: [
       { key: "item", header: "N°", width: 8 },
       { key: "codigo_patrimonial", header: "C.P.", width: 14 },
@@ -78,6 +92,11 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { key: "estado_conservacion", header: "Conservación", width: 14, badge: true },
       { key: "fecha_alta", header: "Fecha Alta", width: 12 },
     ],
+    selectOptions: {
+      ambito: ["HH", "PERIFERIE"],
+      estado: ["OPERATIVO", "INOPERATIVO"],
+      estado_conservacion: ["BUENO", "REGULAR", "MALO"],
+    },
   },
   teclados: {
     table: "inventario_teclados",
@@ -85,6 +104,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitle: "Módulo 3.3 · Ámbito HH y PERIFERIE",
     orderBy: "item",
     filename: "BERU_Teclados",
+    requiredFields: ["ambito"],
     columns: [
       { key: "item", header: "N°", width: 8 },
       { key: "codigo_patrimonial", header: "C.P.", width: 14 },
@@ -99,6 +119,10 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { key: "estado_conservacion", header: "Conservación", width: 14, badge: true },
       { key: "fecha_alta", header: "Fecha Alta", width: 12 },
     ],
+    selectOptions: {
+      ambito: ["HH", "PERIFERIE"],
+      estado_conservacion: ["BUENO", "REGULAR", "MALO"],
+    },
   },
   impresoras: {
     table: "inventario_impresoras",
@@ -106,6 +130,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitle: "Módulo 3.4 · Ámbito HH y PERIFERIE",
     orderBy: "item",
     filename: "BERU_Impresoras",
+    requiredFields: ["ambito"],
     columns: [
       { key: "item", header: "N°", width: 8 },
       { key: "codigo_patrimonial", header: "C.P.", width: 14 },
@@ -121,6 +146,13 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { key: "condicion_propiedad", header: "Condición", width: 16 },
       { key: "fecha_alta", header: "Fecha Alta", width: 12 },
     ],
+    selectOptions: {
+      ambito: ["HH", "PERIFERIE"],
+      insumo: ["TINTA", "TONER", "CINTA"],
+      estado: ["OPERATIVA", "INOPERATIVA"],
+      estado_conservacion: ["BUENO", "REGULAR", "MALO"],
+      condicion_propiedad: ["INSTITUCION", "PROVEEDOR", "PRONATEL"],
+    },
   },
   otros: {
     table: "inventario_otros",
@@ -128,6 +160,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitle: "Módulo 3.5 · Equipos informáticos complementarios",
     orderBy: "codigo_patrimonial",
     filename: "BERU_Otros_Equipos",
+    requiredFields: ["tipo"],
     columns: [
       { key: "codigo_patrimonial", header: "C.P.", width: 14 },
       { key: "tipo", header: "Tipo", width: 18, badge: true },
@@ -146,6 +179,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitle: "Módulo 2.2 · Distribución de direcciones por bloque",
     orderBy: "area_oficina",
     filename: "BERU_Rangos_IP",
+    requiredFields: ["bloque_edificio", "area_oficina", "ip_inicio", "ip_fin"],
     columns: [
       { key: "bloque_edificio", header: "Bloque", width: 16 },
       { key: "area_oficina", header: "Área / Oficina", width: 28 },
@@ -161,6 +195,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitle: "Módulo 2.3 · Red de periferia y establecimientos de salud",
     orderBy: "establecimiento_salud",
     filename: "BERU_IP_Pronatel",
+    requiredFields: ["establecimiento_salud", "ip_completa"],
     columns: [
       { key: "establecimiento_salud", header: "Establecimiento", width: 30 },
       { key: "ip_completa", header: "Dirección IP", width: 16 },
@@ -177,6 +212,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
     subtitle: "Módulo 2.4 · Directorio de acceso remoto critical",
     orderBy: "numero",
     filename: "BERU_Anydesk_Emergencia",
+    requiredFields: ["ubicacion", "anydesk_id"],
     columns: [
       { key: "numero", header: "N°", width: 8 },
       { key: "tipo", header: "Tipo", width: 12 },
@@ -186,5 +222,8 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { key: "anydesk_id", header: "AnyDesk ID", width: 18 },
       { key: "estado_verificacion", header: "Verificación", width: 16, badge: true },
     ],
+    selectOptions: {
+      estado_verificacion: ["VERIFICADO", "POR VERIFICAR"],
+    },
   },
 };

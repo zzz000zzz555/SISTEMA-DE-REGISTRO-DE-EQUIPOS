@@ -7,6 +7,7 @@ import { CommandPalette } from "@/components/layout/CommandPalette";
 import { PermissionsProvider } from "@/lib/permissions-context";
 import { getSession, type AuthSession } from "@/lib/auth-client";
 import type { Usuario } from "@/lib/types";
+import { withBase } from "@/lib/utils";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -14,7 +15,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   useEffect(() => {
     const s = getSession();
-    if (!s) { window.location.href = "/SISTEMA-DE-REGISTRO-DE-EQUIPOS/login/"; return; }
+    if (!s) { window.location.href = withBase("/login/"); return; }
     setSession(s);
     setReady(true);
   }, []);

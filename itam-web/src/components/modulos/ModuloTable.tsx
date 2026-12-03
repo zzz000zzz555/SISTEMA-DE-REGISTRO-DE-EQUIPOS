@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { FormEvent } from "react";
 import ExcelJS from "exceljs";
-import { Download, Eye, FileUp, Search, X } from "lucide-react";
+import { Download, Eye, FileUp, Plus, Search, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { exportToExcel } from "@/lib/excel";
 import { Pagination, usePagination } from "@/components/ui/Pagination";
@@ -57,14 +58,19 @@ function display(value: unknown) {
 
 export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
   const config: ModuloConfig = MODULOS[modulo];
-  const [items, setItems] = useState<any[]>([]);
+  const [items, setItems] = useState<Record<string, unknown>[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [scope, setScope] = useState("TODOS");
   const [status, setStatus] = useState("TODOS");
-  const [detail, setDetail] = useState<any | null>(null);
+  const [detail, setDetail] = useState<Record<string, unknown> | null>(null);
   const [message, setMessage] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const createFields = config.columns.filter((column) => !["numero_item", "item", "numero"].includes(column.key));
 
   const scopeField = config.columns.some((c) => c.key === "ambito") ? "ambito" : null;
   const statusField = config.columns.find((c) => c.badge && /estado|situacion|conservacion/i.test(c.key))?.key ?? null;
@@ -78,13 +84,16 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
   }
 
   useEffect(() => {
-    setLoading(true);
-    setSearch("");
-    setScope("TODOS");
-    setStatus("TODOS");
-    reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modulo]);
+    let active = true;
+    const sb = createClient();
+    sb.from(config.table).select("*").order(config.orderBy).then(({ data, error }) => {
+      if (!active) return;
+      if (error) setMessage(`Error al cargar: ${error.message}`);
+      setItems(data ?? []);
+      setLoading(false);
+    });
+    return () => { active = false; };
+  }, [config.orderBy, config.table]);
 
   const statusValues = useMemo(
     () => (statusField ? Array.from(new Set(items.map((i) => String(i[statusField] ?? "")).filter(Boolean))).sort() : []),
@@ -125,6 +134,44 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
         rows: filtered,
       }],
     });
+  }
+
+  function openCreate() {
+    setDraft(Object.fromEntries(createFields.map((field) => [field.key, ""])));
+    setFormError("");
+    setCreateOpen(true);
+  }
+
+  async function createRecord(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError("");
+    setSaving(true);
+    try {
+      const payload: Record<string, string | number> = {};
+      for (const field of createFields) {
+        const value = draft[field.key]?.trim() ?? "";
+        if (value) {
+          payload[field.key] = field.key.startsWith("fecha_")
+            ? value
+            : field.key === "cantidad_asignada"
+              ? Number(value)
+              : value;
+        }
+      }
+
+      const sb = createClient();
+      const { data, error } = await sb.from(config.table).insert(payload).select().single();
+      if (error) throw error;
+      if (!data) throw new Error("La base de datos no devolvió el registro creado.");
+      setItems((current) => [data, ...current]);
+      setPage(1);
+      setCreateOpen(false);
+      setMessage("Registro creado correctamente.");
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "No se pudo crear el registro.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function doImport(file: File) {
@@ -169,7 +216,7 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
           const v = cell.value;
           if (v === null || v === undefined || v === "") return;
           if (v instanceof Date) row[key] = v.toISOString().slice(0, 10);
-          else if (typeof v === "object" && "result" in (v as object)) row[key] = String((v as any).result);
+          else if (typeof v === "object" && v !== null && "result" in v) row[key] = String(v.result);
           else row[key] = typeof v === "string" ? v.trim() : v;
         });
         if (Object.values(row).some((v) => v !== undefined && v !== "")) rows.push(row);
@@ -186,8 +233,8 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
       }
       await reload();
       setMessage(lastError ? `Importados ${ok} de ${rows.length} registros. ${lastError}` : `Importados ${ok} registros correctamente.`);
-    } catch (e: any) {
-      setMessage(`No se pudo importar: ${e?.message ?? e}`);
+    } catch (error: unknown) {
+      setMessage(`No se pudo importar: ${error instanceof Error ? error.message : String(error)}`);
     }
     if (fileRef.current) fileRef.current.value = "";
   }
@@ -202,6 +249,12 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{config.subtitle}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            onClick={openCreate}
+            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+          >
+            <Plus size={16} /> Nuevo
+          </button>
           <button
             onClick={() => fileRef.current?.click()}
             className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -281,7 +334,7 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
               {paged.map((row, idx) => {
                 const idKey = Object.keys(row).find((k) => /^id_/.test(k));
                 return (
-                  <tr key={idKey ? row[idKey] : start + idx} className="border-t border-slate-100 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50">
+                  <tr key={idKey ? String(row[idKey]) : start + idx} className="border-t border-slate-100 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50">
                     <td className="px-3 py-2 text-xs text-slate-400" title={idKey ? `ID: ${row[idKey]}` : undefined}>{start + idx + 1}</td>
                     {config.columns.map((c) => {
                       const value = row[c.key];
@@ -341,6 +394,63 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
               ))}
             </div>
           </div>
+        </div>
+      )}
+
+      {createOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+          <form onSubmit={createRecord} className="glass-card max-h-[90vh] w-full max-w-3xl space-y-4 overflow-auto rounded-2xl p-6">
+            <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">Nuevo registro · {config.title}</h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {createFields.map((field) => {
+                const required = config.requiredFields?.includes(field.key) ?? false;
+                const options = config.selectOptions?.[field.key];
+                const inputClass = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100";
+                return (
+                  <label key={field.key} className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
+                    <span>{field.header}{required ? " *" : ""}</span>
+                    {options ? (
+                      <select
+                        required={required}
+                        value={draft[field.key] ?? ""}
+                        onChange={(event) => setDraft((current) => ({ ...current, [field.key]: event.target.value }))}
+                        className={inputClass}
+                      >
+                        <option value="">Seleccionar...</option>
+                        {options.map((option) => <option key={option} value={option}>{option}</option>)}
+                      </select>
+                    ) : field.key.includes("observacion") || field.key.includes("detalle") ? (
+                      <textarea
+                        required={required}
+                        value={draft[field.key] ?? ""}
+                        onChange={(event) => setDraft((current) => ({ ...current, [field.key]: event.target.value }))}
+                        className={inputClass}
+                        rows={2}
+                      />
+                    ) : (
+                      <input
+                        required={required}
+                        type={field.key.startsWith("fecha_") ? "date" : field.key === "cantidad_asignada" ? "number" : "text"}
+                        min={field.key === "cantidad_asignada" ? 0 : undefined}
+                        value={draft[field.key] ?? ""}
+                        onChange={(event) => setDraft((current) => ({ ...current, [field.key]: event.target.value }))}
+                        className={inputClass}
+                      />
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+            {formError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">{formError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setCreateOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 dark:border-slate-700 dark:text-slate-300">
+                Cancelar
+              </button>
+              <button type="submit" disabled={saving} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm text-white hover:bg-emerald-700 disabled:opacity-60">
+                {saving ? "Guardando..." : "Guardar"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

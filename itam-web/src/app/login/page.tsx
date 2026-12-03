@@ -18,6 +18,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { BeruLogo } from "@/components/ui/BeruLogo";
+import { withBase } from "@/lib/utils";
 
 export default function LoginPage() {
   const { setTheme, resolvedTheme } = useTheme();
@@ -33,7 +34,7 @@ export default function LoginPage() {
     setError("");
     const res = await loginClient(username, password);
     setLoading(false);
-    if (res.ok) window.location.href = "/SISTEMA-DE-REGISTRO-DE-EQUIPOS/dashboard/";
+    if (res.ok) window.location.href = withBase("/dashboard/");
     else setError(res.message);
   }
 
