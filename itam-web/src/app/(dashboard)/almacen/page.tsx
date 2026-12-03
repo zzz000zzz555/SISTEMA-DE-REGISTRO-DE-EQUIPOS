@@ -1,18 +1,34 @@
 "use client";
 
+import { useState } from "react";
 import { ModuloTable } from "@/components/modulos/ModuloTable";
 import { Plus } from "lucide-react";
 
 export default function AlmacenPage() {
+  const [modalOpen, setModalOpen] = useState(false);
+  
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-200">Almacén de Cómputo</h1>
-        <button onClick={() => alert("Función: abrir formulario para nuevo equipo en almacén")} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium">
+        <button onClick={() => setModalOpen(true)} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium">
           <Plus size={16} /> Nuevo
         </button>
       </div>
       <ModuloTable modulo="almacen" />
+      
+      {modalOpen && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
+            <h2 className="font-bold text-lg text-slate-800 dark:text-slate-100">Nuevo Registro en Almacén</h2>
+            <p className="text-slate-600 dark:text-slate-400">Función: registra un nuevo equipo en el almacén BERU</p>
+            <div className="flex gap-2 justify-end">
+              <button onClick={() => setModalOpen(false)} className="px-4 py-2 border rounded-lg text-sm">Cancelar</button>
+              <button className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm">Registrar</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,27 +1,34 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Plus } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { IPInventarioClient } from "@/components/ip/IPInventarioClient";
+import { ModuloTable } from "@/components/modulos/ModuloTable";
 
 export default function IPInventarioPage() {
-  const [props, setProps] = useState<any>(null);
-  useEffect(() => {
-    const sb = createClient();
-    sb.from("ip_inventario").select("*").order("octeto_3").order("octeto_4")
-      .then(({ data }) => setProps({ items: data ?? [] }));
-  }, []);
-  if (!props) return <div className="text-slate-400">Cargando...</div>;
+  const [modalOpen, setModalOpen] = useState(false);
+  
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-200">Matriz IP / Subredes</h1>
-        <button onClick={() => alert("Función: abrir formulario para nueva subred IP")} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium">
+        <button onClick={() => setModalOpen(true)} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium">
           <Plus size={16} /> Nueva Subred
         </button>
       </div>
-      <IPInventarioClient {...props} />
+      <ModuloTable modulo="ip-inventario" />
+      
+      {modalOpen && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
+            <h2 className="font-bold text-lg text-slate-800 dark:text-slate-100">Nueva Subred IP</h2>
+            <p className="text-slate-600 dark:text-slate-400">Función: agrega una nueva subred a la matriz IP</p>
+            <div className="flex gap-2 justify-end">
+              <button onClick={() => setModalOpen(false)} className="px-4 py-2 border rounded-lg text-sm">Cancelar</button>
+              <button className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm">Agregar</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
