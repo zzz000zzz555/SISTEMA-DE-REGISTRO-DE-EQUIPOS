@@ -8,7 +8,7 @@ export default function IPPronatelPage() {
   const [modalOpen, setModalOpen] = useState(false);
   
   const handleNavigate = () => {
-    window.location.href = "/equipos";
+    window.location.href = "/dashboard/equipos";
   };
   
   return (
