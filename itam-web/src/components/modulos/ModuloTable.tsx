@@ -133,7 +133,7 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
     });
   }, [items, search, scope, status, sede, responsable, desde, hasta, scopeField, statusField, sedeField, responsableField, dateField]);
 
-  const { page, setPage, pageSize, setPageSize, totalPages, start, end, paged, total } = usePagination(filtered, 25);
+  const { page, setPage, pageSize, setPageSize, totalPages, start, end, paged, total } = usePagination(filtered, 10);
 
   useEffect(() => {
     setPage(1);

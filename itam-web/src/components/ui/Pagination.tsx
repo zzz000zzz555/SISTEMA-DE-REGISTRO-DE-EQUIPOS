@@ -19,7 +19,7 @@ function pageWindow(current: number, total: number): PageItem[] {
   return items;
 }
 
-export function usePagination<T>(items: T[], initialPageSize = 25) {
+export function usePagination<T>(items: T[], initialPageSize = 10) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSizeState] = useState(initialPageSize);
 
