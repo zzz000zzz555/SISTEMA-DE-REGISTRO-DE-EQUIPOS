@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { Download, FileSpreadsheet, Filter, Search, X } from "lucide-react";
 import { exportToExcel } from "@/lib/excel";
+import { getSession } from "@/lib/auth-client";
 
 const CAT_COLS = [
   { header: "Código Patrimonial", key: "codigo_patrimonial", width: 18 },
@@ -82,6 +83,21 @@ export function ReportesClient({ inventario, mantenimientos, historial, equipos,
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
   const [vista, setVista] = useState<"inventario" | "mantenimientos" | "movimientos" | "ip">("inventario");
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [miNombre, setMiNombre] = useState("");
+
+  useEffect(() => {
+    const s = getSession();
+    const roleName = (s?.rol?.nombre_rol ?? "").toUpperCase();
+    const nivel = s?.rol?.nivel_jerarquia ?? 99;
+    const admin = s?.user?.id_rol === 1 || s?.user?.id_rol === 2 || nivel <= 2 || roleName.includes("ADMIN") || roleName.includes("JEFE") || (s?.permisos ?? []).includes("REPORTES_VER_TODO");
+    setIsAdmin(admin);
+    const nombre = s?.user?.nombres ? `${s.user.nombres} ${s.user.apellidos ?? ""}`.trim() : (s?.user?.username ?? "");
+    setMiNombre(nombre);
+    if (!admin && nombre) {
+      setUsuario(nombre);
+    }
+  }, []);
 
   function userLabel(id: string | null) {
     if (!id) return "-";
@@ -175,7 +191,7 @@ export function ReportesClient({ inventario, mantenimientos, historial, equipos,
 
   function clearFilters() {
     setSearch(""); setSede("TODOS"); setArea("TODOS"); setCategoria("TODOS"); setEstado("TODOS");
-    setUsuario("TODOS"); setTipoMant("TODOS"); setEstadoMant("TODOS"); setDesde(""); setHasta("");
+    setUsuario(isAdmin ? "TODOS" : (miNombre || "TODOS")); setTipoMant("TODOS"); setEstadoMant("TODOS"); setDesde(""); setHasta("");
   }
 
   const activeFilters = [search, sede !== "TODOS", area !== "TODOS", categoria !== "TODOS", estado !== "TODOS", usuario !== "TODOS", tipoMant !== "TODOS", estadoMant !== "TODOS", desde, hasta].filter(Boolean).length;
@@ -322,9 +338,10 @@ export function ReportesClient({ inventario, mantenimientos, historial, equipos,
           </label>
           <label className="text-xs text-slate-500 dark:text-slate-400 space-y-1">
             <span>Usuario / Técnico / Responsable</span>
-            <select value={usuario} onChange={(e) => setUsuario(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-              {usuariosOpts.map(s => <option key={s} value={s}>{s === "TODOS" ? "Todos los usuarios" : s}</option>)}
+            <select value={usuario} onChange={(e) => { if (isAdmin) setUsuario(e.target.value); }} disabled={!isAdmin} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 disabled:opacity-70 disabled:cursor-not-allowed">
+              {isAdmin ? usuariosOpts.map(s => <option key={s} value={s}>{s === "TODOS" ? "Todos los usuarios" : s}</option>) : <option value={usuario}>{usuario || miNombre || "Mi usuario"}</option>}
             </select>
+            {!isAdmin && <span className="text-[10px] text-amber-600 dark:text-amber-400">Solo puedes ver tus propios reportes.</span>}
           </label>
           <label className="text-xs text-slate-500 dark:text-slate-400 space-y-1">
             <span>Tipo mantenimiento</span>
