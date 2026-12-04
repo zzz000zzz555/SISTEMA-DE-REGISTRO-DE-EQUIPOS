@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
-import { Plus, Eye, Pencil, Ban, Trash2, Search } from "lucide-react";
+import { Plus, Eye, Pencil, Ban, Trash2, Search, Filter, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Pagination, usePagination } from "@/components/ui/Pagination";
 
@@ -31,6 +31,12 @@ export function MantenimientosClient({ mantenimientos: initial, equipos, usuario
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
+  const [filtroEstado, setFiltroEstado] = useState("TODOS");
+  const [filtroTipo, setFiltroTipo] = useState("TODOS");
+  const [filtroTecnico, setFiltroTecnico] = useState("TODOS");
+  const [filtroSede, setFiltroSede] = useState("TODOS");
+  const [desde, setDesde] = useState("");
+  const [hasta, setHasta] = useState("");
   const [form, setForm] = useState({ id_equipo: "", tipo: "PREVENTIVO", falla: "", trabajo: "", tecnico: "" });
   const [editForm, setEditForm] = useState({ falla: "", trabajo: "", estado: "EN_PROCESO" });
 
@@ -99,25 +105,44 @@ export function MantenimientosClient({ mantenimientos: initial, equipos, usuario
     return "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300";
   };
 
-  const equipoCP = (m: Mantenimiento) => m.codigo_patrimonial ?? equipos.find((e) => e.id_equipo === m.id_equipo)?.codigo_patrimonial ?? m.id_equipo ?? "—";
-  const tecnicoNombre = (m: Mantenimiento) => usuarios.find((u) => u.id_usuario === m.id_tecnico_responsable)?.username ?? m.responsable_bien ?? "—";
+  const equipoCP = (m: Mantenimiento) => m.codigo_patrimonial ?? equipos.find((e) => e.id_equipo === m.id_equipo)?.codigo_patrimonial ?? m.id_equipo ?? "-";
+  const tecnicoNombre = (m: Mantenimiento) => usuarios.find((u) => u.id_usuario === m.id_tecnico_responsable)?.username ?? m.responsable_bien ?? "-";
+
+  const sedes = useMemo(() => ["TODOS", ...Array.from(new Set(items.map((m) => m.sede).filter(Boolean) as string[])).sort()], [items]);
+  const tecnicos = useMemo(() => ["TODOS", ...Array.from(new Set(items.map((m) => tecnicoNombre(m)).filter((v) => v && v !== "-"))).sort()], [items, usuarios]);
+  const tipos = useMemo(() => ["TODOS", ...Array.from(new Set(items.map((m) => m.tipo_mantenimiento).filter(Boolean))).sort()], [items]);
+  const estados = useMemo(() => ["TODOS", ...Array.from(new Set(items.map((m) => m.estado_servicio).filter(Boolean))).sort()], [items]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return items;
     return items.filter((m) => {
       const equipo = m.codigo_patrimonial ?? equipos.find((e) => e.id_equipo === m.id_equipo)?.codigo_patrimonial ?? "";
-      const tecnico = usuarios.find((u) => u.id_usuario === m.id_tecnico_responsable)?.username ?? m.responsable_bien ?? "";
+      const tecnico = tecnicoNombre(m);
+      if (filtroEstado !== "TODOS" && m.estado_servicio !== filtroEstado) return false;
+      if (filtroTipo !== "TODOS" && m.tipo_mantenimiento !== filtroTipo) return false;
+      if (filtroTecnico !== "TODOS" && tecnico !== filtroTecnico) return false;
+      if (filtroSede !== "TODOS" && (m.sede ?? "") !== filtroSede) return false;
+      if (desde || hasta) {
+        const d = String(m.fecha_registro ?? "").slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+        if (desde && d < desde) return false;
+        if (hasta && d > hasta) return false;
+      }
+      if (!q) return true;
       return [equipo, tecnico, m.sede, m.denominacion, m.tipo_mantenimiento, m.descripcion_falla, m.trabajo_realizado, m.estado_servicio]
         .some((v) => String(v ?? "").toLowerCase().includes(q));
     });
-  }, [items, equipos, usuarios, search]);
+  }, [items, equipos, usuarios, search, filtroEstado, filtroTipo, filtroTecnico, filtroSede, desde, hasta]);
 
   const { page, setPage, pageSize, setPageSize, totalPages, start, end, paged, total } = usePagination(filtered);
 
-  useEffect(() => {
-    setPage(1);
-  }, [search, setPage]);
+  useEffect(() => { setPage(1); }, [search, filtroEstado, filtroTipo, filtroTecnico, filtroSede, desde, hasta, setPage]);
+
+  const activeFilters = [filtroEstado !== "TODOS", filtroTipo !== "TODOS", filtroTecnico !== "TODOS", filtroSede !== "TODOS", !!desde, !!hasta].filter(Boolean).length;
+
+  function clearFilters() {
+    setFiltroEstado("TODOS"); setFiltroTipo("TODOS"); setFiltroTecnico("TODOS"); setFiltroSede("TODOS"); setDesde(""); setHasta(""); setSearch("");
+  }
 
   return (
     <div className="space-y-4">
@@ -127,16 +152,51 @@ export function MantenimientosClient({ mantenimientos: initial, equipos, usuario
           <Plus size={16} /> Nuevo
         </button>
       </div>
-      <div className="glass-card rounded-xl p-4">
-        <div className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 dark:border-slate-700">
-          <Search size={16} className="text-slate-400" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por equipo, técnico, falla o estado..."
-            className="flex-1 bg-transparent text-sm outline-none dark:text-slate-100"
-          />
+
+      <div className="glass-card rounded-xl p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200"><Filter size={16} /> Filtros {activeFilters > 0 && <span className="text-xs bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 px-2 py-0.5 rounded-full">{activeFilters}</span>}</div>
+          {activeFilters > 0 && <button onClick={clearFilters} className="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1"><X size={14} /> Limpiar</button>}
         </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+          <div className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700 xl:col-span-2">
+            <Search size={16} className="text-slate-400" />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por equipo, técnico, falla o estado..." className="flex-1 bg-transparent text-sm outline-none dark:text-slate-100" />
+          </div>
+          <label className="text-xs text-slate-500 dark:text-slate-400 space-y-1">
+            <span>Estado</span>
+            <select value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+              {estados.map(s => <option key={s} value={s}>{s === "TODOS" ? "Todos los estados" : s}</option>)}
+            </select>
+          </label>
+          <label className="text-xs text-slate-500 dark:text-slate-400 space-y-1">
+            <span>Tipo</span>
+            <select value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+              {tipos.map(s => <option key={s} value={s}>{s === "TODOS" ? "Todos los tipos" : s}</option>)}
+            </select>
+          </label>
+          <label className="text-xs text-slate-500 dark:text-slate-400 space-y-1">
+            <span>Técnico / Responsable</span>
+            <select value={filtroTecnico} onChange={(e) => setFiltroTecnico(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+              {tecnicos.map(s => <option key={s} value={s}>{s === "TODOS" ? "Todos los técnicos" : s}</option>)}
+            </select>
+          </label>
+          <label className="text-xs text-slate-500 dark:text-slate-400 space-y-1">
+            <span>Sede</span>
+            <select value={filtroSede} onChange={(e) => setFiltroSede(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+              {sedes.map(s => <option key={s} value={s}>{s === "TODOS" ? "Todas las sedes" : s}</option>)}
+            </select>
+          </label>
+          <label className="text-xs text-slate-500 dark:text-slate-400 space-y-1">
+            <span>Desde</span>
+            <input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
+          </label>
+          <label className="text-xs text-slate-500 dark:text-slate-400 space-y-1">
+            <span>Hasta</span>
+            <input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
+          </label>
+        </div>
+        <div className="text-xs text-slate-500 dark:text-slate-400">Mostrando <strong>{filtered.length}</strong> de {items.length} mantenimientos</div>
       </div>
 
       <div className="glass-card rounded-xl overflow-hidden">
@@ -168,7 +228,7 @@ export function MantenimientosClient({ mantenimientos: initial, equipos, usuario
                       {m.estado_servicio}
                     </span>
                   </td>
-                  <td className="px-3 py-2 text-slate-500 dark:text-slate-400">{m.fecha_registro ? new Date(m.fecha_registro).toLocaleDateString("es-PE") : "—"}</td>
+                  <td className="px-3 py-2 text-slate-500 dark:text-slate-400">{m.fecha_registro ? new Date(m.fecha_registro).toLocaleDateString("es-PE") : "-"}</td>
                   <td className="px-3 py-2 text-right">
                     <div className="inline-flex gap-0.5">
                       <button onClick={() => setViewItem(m)} className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded text-slate-600 dark:text-slate-400" title="Ver"><Eye size={14} /></button>
@@ -179,20 +239,11 @@ export function MantenimientosClient({ mantenimientos: initial, equipos, usuario
                   </td>
                 </tr>
               ))}
-              {paged.length === 0 && <tr><td colSpan={8} className="text-center py-8 text-slate-400">Sin mantenimientos registrados</td></tr>}
+              {paged.length === 0 && <tr><td colSpan={8} className="text-center py-8 text-slate-400">Sin mantenimientos para los filtros seleccionados</td></tr>}
             </tbody>
           </table>
         </div>
-        <Pagination
-          page={page}
-          pageSize={pageSize}
-          total={total}
-          totalPages={totalPages}
-          start={start}
-          end={end}
-          onPageChange={setPage}
-          onPageSizeChange={setPageSize}
-        />
+        <Pagination page={page} pageSize={pageSize} total={total} totalPages={totalPages} start={start} end={end} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
 
       {open && (
@@ -204,7 +255,7 @@ export function MantenimientosClient({ mantenimientos: initial, equipos, usuario
               {equipos.map((e) => <option key={e.id_equipo} value={e.id_equipo}>{e.codigo_patrimonial}</option>)}
             </select>
             <select value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value })} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm">
-              {["PREVENTIVO","CORRECTIVO","GARANTIA_EXTERNA","REPOTENCIACION"].map((t) => <option key={t}>{t}</option>)}
+              {["PREVENTIVO", "CORRECTIVO", "GARANTIA_EXTERNA", "REPOTENCIACION"].map((t) => <option key={t}>{t}</option>)}
             </select>
             <textarea placeholder="Descripción de falla" value={form.falla} onChange={(e) => setForm({ ...form, falla: e.target.value })} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm" rows={2} />
             <textarea placeholder="Trabajo realizado" value={form.trabajo} onChange={(e) => setForm({ ...form, trabajo: e.target.value })} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm" rows={2} />
@@ -223,15 +274,15 @@ export function MantenimientosClient({ mantenimientos: initial, equipos, usuario
             <h2 className="font-bold text-lg text-slate-800 dark:text-slate-100">Detalle de Mantenimiento</h2>
             <div className="text-sm text-slate-600 dark:text-slate-300 space-y-1">
               <div><span className="font-semibold">Equipo:</span> {equipoCP(viewItem)} {viewItem.denominacion ? `· ${viewItem.denominacion}` : ""}</div>
-              <div><span className="font-semibold">Sede:</span> {viewItem.sede ?? "—"}</div>
+              <div><span className="font-semibold">Sede:</span> {viewItem.sede ?? "-"}</div>
               <div><span className="font-semibold">Responsable:</span> {tecnicoNombre(viewItem)}</div>
               <div><span className="font-semibold">Tipo:</span> {viewItem.tipo_mantenimiento}</div>
               <div><span className="font-semibold">Falla:</span> {viewItem.descripcion_falla}</div>
-              <div><span className="font-semibold">Trabajo:</span> {viewItem.trabajo_realizado ?? "—"}</div>
-              <div><span className="font-semibold">Observación:</span> {viewItem.sugerencia_observacion ?? "—"}</div>
-              <div><span className="font-semibold">AnyDesk:</span> {viewItem.anydesk_teamviewer ?? "—"}</div>
+              <div><span className="font-semibold">Trabajo:</span> {viewItem.trabajo_realizado ?? "-"}</div>
+              <div><span className="font-semibold">Observación:</span> {viewItem.sugerencia_observacion ?? "-"}</div>
+              <div><span className="font-semibold">AnyDesk:</span> {viewItem.anydesk_teamviewer ?? "-"}</div>
               <div><span className="font-semibold">Estado:</span> {viewItem.estado_servicio}</div>
-              <div><span className="font-semibold">Inicio:</span> {viewItem.fecha_registro ? new Date(viewItem.fecha_registro).toLocaleString() : "—"}</div>
+              <div><span className="font-semibold">Inicio:</span> {viewItem.fecha_registro ? new Date(viewItem.fecha_registro).toLocaleString() : "-"}</div>
             </div>
             <div className="flex justify-end">
               <button onClick={() => setViewItem(null)} className="px-4 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300">Cerrar</button>
@@ -247,7 +298,7 @@ export function MantenimientosClient({ mantenimientos: initial, equipos, usuario
             <textarea placeholder="Descripción de falla" value={editForm.falla} onChange={(e) => setEditForm({ ...editForm, falla: e.target.value })} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm" rows={2} />
             <textarea placeholder="Trabajo realizado" value={editForm.trabajo} onChange={(e) => setEditForm({ ...editForm, trabajo: e.target.value })} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm" rows={2} />
             <select value={editForm.estado} onChange={(e) => setEditForm({ ...editForm, estado: e.target.value })} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm">
-              {Array.from(new Set(["EN_PROCESO","FINALIZADO","IRREPARABLE", editForm.estado].filter(Boolean))).map((s) => <option key={s}>{s}</option>)}
+              {Array.from(new Set(["EN_PROCESO", "FINALIZADO", "IRREPARABLE", editForm.estado].filter(Boolean))).map((s) => <option key={s}>{s}</option>)}
             </select>
             <div className="flex gap-2 justify-end">
               <button onClick={() => setEditItem(null)} className="px-4 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300">Cancelar</button>

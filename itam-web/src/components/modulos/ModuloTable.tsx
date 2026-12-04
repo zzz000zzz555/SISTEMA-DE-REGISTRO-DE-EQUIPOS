@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import ExcelJS from "exceljs";
-import { Download, Eye, FileUp, Plus, Search, X } from "lucide-react";
+import { Download, Eye, FileUp, Plus, Search, X, Filter } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { exportToExcel } from "@/lib/excel";
 import { Pagination, usePagination } from "@/components/ui/Pagination";
@@ -49,8 +49,8 @@ function badgeClass(value: string) {
 }
 
 function display(value: unknown) {
-  if (value === null || value === undefined || value === "") return "—";
-  if (typeof value === "boolean") return value ? "SÍ" : "NO";
+  if (value === null || value === undefined || value === "") return "-";
+  if (typeof value === "boolean") return value ? "Sí" : "NO";
   if (typeof value === "object") return JSON.stringify(value);
   const s = String(value);
   return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : s;
@@ -63,6 +63,10 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
   const [search, setSearch] = useState("");
   const [scope, setScope] = useState("TODOS");
   const [status, setStatus] = useState("TODOS");
+  const [sede, setSede] = useState("TODOS");
+  const [responsable, setResponsable] = useState("TODOS");
+  const [desde, setDesde] = useState("");
+  const [hasta, setHasta] = useState("");
   const [detail, setDetail] = useState<Record<string, unknown> | null>(null);
   const [message, setMessage] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
@@ -74,6 +78,9 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
 
   const scopeField = config.columns.some((c) => c.key === "ambito") ? "ambito" : null;
   const statusField = config.columns.find((c) => c.badge && /estado|situacion|conservacion/i.test(c.key))?.key ?? null;
+  const sedeField = config.columns.find((c) => /sede|sede_red|sede_origen|sede_destino/i.test(c.key))?.key ?? null;
+  const responsableField = config.columns.find((c) => /responsable|usuario|tecnico|responsable_evaluacion|responsable_bien/i.test(c.key))?.key ?? null;
+  const dateField = config.columns.find((c) => /fecha_registro|fecha_ingreso|fecha_alta|fecha/i.test(c.key))?.key ?? null;
 
   async function reload() {
     const sb = createClient();
@@ -99,22 +106,38 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
     () => (statusField ? Array.from(new Set(items.map((i) => String(i[statusField] ?? "")).filter(Boolean))).sort() : []),
     [items, statusField]
   );
+  const sedeValues = useMemo(
+    () => (sedeField ? Array.from(new Set(items.map((i) => String(i[sedeField] ?? "")).filter(Boolean))).sort() : []),
+    [items, sedeField]
+  );
+  const responsableValues = useMemo(
+    () => (responsableField ? Array.from(new Set(items.map((i) => String(i[responsableField] ?? "")).filter(Boolean))).sort() : []),
+    [items, responsableField]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLocaleLowerCase();
     return items.filter((row) => {
       if (scopeField && scope !== "TODOS" && String(row[scopeField] ?? "").toUpperCase() !== scope) return false;
       if (statusField && status !== "TODOS" && String(row[statusField] ?? "") !== status) return false;
+      if (sedeField && sede !== "TODOS" && String(row[sedeField] ?? "") !== sede) return false;
+      if (responsableField && responsable !== "TODOS" && String(row[responsableField] ?? "") !== responsable) return false;
+      if (dateField && (desde || hasta)) {
+        const d = String(row[dateField] ?? "").slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+        if (desde && d < desde) return false;
+        if (hasta && d > hasta) return false;
+      }
       if (!q) return true;
       return Object.values(row).some((v) => String(v ?? "").toLocaleLowerCase().includes(q));
     });
-  }, [items, search, scope, status, scopeField, statusField]);
+  }, [items, search, scope, status, sede, responsable, desde, hasta, scopeField, statusField, sedeField, responsableField, dateField]);
 
   const { page, setPage, pageSize, setPageSize, totalPages, start, end, paged, total } = usePagination(filtered, 25);
 
   useEffect(() => {
     setPage(1);
-  }, [search, scope, status, modulo, setPage]);
+  }, [search, scope, status, sede, responsable, desde, hasta, modulo, setPage]);
 
   useEffect(() => {
     if (!message) return;
@@ -216,7 +239,7 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
           const v = cell.value;
           if (v === null || v === undefined || v === "") return;
           if (v instanceof Date) row[key] = v.toISOString().slice(0, 10);
-          else if (typeof v === "object" && v !== null && "result" in v) row[key] = String(v.result);
+          else if (typeof v === "object" && v !== null && "result" in v) row[key] = String((v as any).result);
           else row[key] = typeof v === "string" ? v.trim() : v;
         });
         if (Object.values(row).some((v) => v !== undefined && v !== "")) rows.push(row);
@@ -241,6 +264,8 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
 
   if (loading) return <div className="text-slate-400 py-8">Cargando {config.title.toLowerCase()}...</div>;
 
+  const activeFilters = [scope !== "TODOS", status !== "TODOS", sede !== "TODOS", responsable !== "TODOS", !!desde, !!hasta].filter(Boolean).length;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -249,29 +274,14 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{config.subtitle}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button
-            onClick={openCreate}
-            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700"
-          >
+          <button onClick={openCreate} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700">
             <Plus size={16} /> Nuevo
           </button>
-          <button
-            onClick={() => fileRef.current?.click()}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
+          <button onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
             <FileUp size={16} /> Importar Excel
           </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".xlsx,.xlsm"
-            className="hidden"
-            onChange={(e) => e.target.files?.[0] && doImport(e.target.files[0])}
-          />
-          <button
-            onClick={doExport}
-            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700"
-          >
+          <input ref={fileRef} type="file" accept=".xlsx,.xlsm" className="hidden" onChange={(e) => e.target.files?.[0] && doImport(e.target.files[0])} />
+          <button onClick={doExport} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700">
             <Download size={16} /> Exportar Excel
           </button>
         </div>
@@ -284,38 +294,55 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
         </div>
       )}
 
-      <div className="glass-card rounded-xl p-4 flex flex-wrap gap-3">
-        <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 dark:border-slate-700">
-          <Search size={16} className="text-slate-400" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Búsqueda global en todos los campos..."
-            className="flex-1 bg-transparent text-sm outline-none dark:text-slate-100"
-          />
+      <div className="glass-card rounded-xl p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200"><Filter size={16} /> Filtros {activeFilters > 0 && <span className="text-xs bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 px-2 py-0.5 rounded-full">{activeFilters}</span>}</div>
+          {activeFilters > 0 && <button onClick={() => { setScope("TODOS"); setStatus("TODOS"); setSede("TODOS"); setResponsable("TODOS"); setDesde(""); setHasta(""); }} className="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1"><X size={14} /> Limpiar</button>}
         </div>
-        {scopeField && (
-          <select
-            value={scope}
-            onChange={(e) => setScope(e.target.value)}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-          >
-            <option value="TODOS">Todos los ámbitos</option>
-            <option value="HH">HH</option>
-            <option value="PERIFERIE">PERIFERIE</option>
-          </select>
-        )}
-        {statusField && (
-          <select
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-            className="max-w-56 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-          >
-            <option value="TODOS">Todos los estados</option>
-            {statusValues.map((v) => <option key={v} value={v}>{v}</option>)}
-          </select>
-        )}
-        <div className="self-center text-xs text-slate-500 dark:text-slate-400">{total.toLocaleString("es-PE")} registros</div>
+        <div className="flex flex-wrap gap-3">
+          <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700">
+            <Search size={16} className="text-slate-400" />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Búsqueda global en todos los campos..." className="flex-1 bg-transparent text-sm outline-none dark:text-slate-100" />
+          </div>
+          {scopeField && (
+            <select value={scope} onChange={(e) => setScope(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <option value="TODOS">Todos los ámbitos</option>
+              <option value="HH">HH</option>
+              <option value="PERIFERIE">PERIFERIE</option>
+            </select>
+          )}
+          {statusField && (
+            <select value={status} onChange={(e) => setStatus(e.target.value)} className="max-w-56 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <option value="TODOS">Todos los estados</option>
+              {statusValues.map((v) => <option key={v} value={v}>{v}</option>)}
+            </select>
+          )}
+          {sedeField && (
+            <select value={sede} onChange={(e) => setSede(e.target.value)} className="max-w-56 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <option value="TODOS">Todas las sedes</option>
+              {sedeValues.map((v) => <option key={v} value={v}>{v}</option>)}
+            </select>
+          )}
+          {responsableField && (
+            <select value={responsable} onChange={(e) => setResponsable(e.target.value)} className="max-w-56 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <option value="TODOS">Todos los responsables</option>
+              {responsableValues.map((v) => <option key={v} value={v}>{v}</option>)}
+            </select>
+          )}
+          {dateField && (
+            <>
+              <label className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                <span>Desde</span>
+                <input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
+              </label>
+              <label className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                <span>Hasta</span>
+                <input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
+              </label>
+            </>
+          )}
+          <div className="self-center text-xs text-slate-500 dark:text-slate-400">{total.toLocaleString("es-PE")} registros</div>
+        </div>
       </div>
 
       <div className="glass-card overflow-hidden rounded-xl">
@@ -349,11 +376,7 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
                       );
                     })}
                     <td className="px-3 py-2 text-right">
-                      <button
-                        onClick={() => setDetail(row)}
-                        className="rounded p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-                        title="Ver detalle"
-                      >
+                      <button onClick={() => setDetail(row)} className="rounded p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800" title="Ver detalle">
                         <Eye size={14} />
                       </button>
                     </td>
@@ -366,16 +389,7 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
             </tbody>
           </table>
         </div>
-        <Pagination
-          page={page}
-          pageSize={pageSize}
-          total={total}
-          totalPages={totalPages}
-          start={start}
-          end={end}
-          onPageChange={setPage}
-          onPageSizeChange={setPageSize}
-        />
+        <Pagination page={page} pageSize={pageSize} total={total} totalPages={totalPages} start={start} end={end} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
 
       {detail && (
@@ -400,7 +414,7 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
       {createOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
           <form onSubmit={createRecord} className="glass-card max-h-[90vh] w-full max-w-3xl space-y-4 overflow-auto rounded-2xl p-6">
-            <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">Nuevo registro · {config.title}</h2>
+            <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">Nuevo registro - {config.title}</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               {createFields.map((field) => {
                 const required = config.requiredFields?.includes(field.key) ?? false;
@@ -410,32 +424,14 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
                   <label key={field.key} className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
                     <span>{field.header}{required ? " *" : ""}</span>
                     {options ? (
-                      <select
-                        required={required}
-                        value={draft[field.key] ?? ""}
-                        onChange={(event) => setDraft((current) => ({ ...current, [field.key]: event.target.value }))}
-                        className={inputClass}
-                      >
+                      <select required={required} value={draft[field.key] ?? ""} onChange={(event) => setDraft((current) => ({ ...current, [field.key]: event.target.value }))} className={inputClass}>
                         <option value="">Seleccionar...</option>
                         {options.map((option) => <option key={option} value={option}>{option}</option>)}
                       </select>
                     ) : field.key.includes("observacion") || field.key.includes("detalle") ? (
-                      <textarea
-                        required={required}
-                        value={draft[field.key] ?? ""}
-                        onChange={(event) => setDraft((current) => ({ ...current, [field.key]: event.target.value }))}
-                        className={inputClass}
-                        rows={2}
-                      />
+                      <textarea required={required} value={draft[field.key] ?? ""} onChange={(event) => setDraft((current) => ({ ...current, [field.key]: event.target.value }))} className={inputClass} rows={2} />
                     ) : (
-                      <input
-                        required={required}
-                        type={field.key.startsWith("fecha_") ? "date" : field.key === "cantidad_asignada" ? "number" : "text"}
-                        min={field.key === "cantidad_asignada" ? 0 : undefined}
-                        value={draft[field.key] ?? ""}
-                        onChange={(event) => setDraft((current) => ({ ...current, [field.key]: event.target.value }))}
-                        className={inputClass}
-                      />
+                      <input required={required} type={field.key.startsWith("fecha_") ? "date" : field.key === "cantidad_asignada" ? "number" : "text"} min={field.key === "cantidad_asignada" ? 0 : undefined} value={draft[field.key] ?? ""} onChange={(event) => setDraft((current) => ({ ...current, [field.key]: event.target.value }))} className={inputClass} />
                     )}
                   </label>
                 );
@@ -443,12 +439,8 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
             </div>
             {formError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">{formError}</p>}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setCreateOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 dark:border-slate-700 dark:text-slate-300">
-                Cancelar
-              </button>
-              <button type="submit" disabled={saving} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm text-white hover:bg-emerald-700 disabled:opacity-60">
-                {saving ? "Guardando..." : "Guardar"}
-              </button>
+              <button type="button" onClick={() => setCreateOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 dark:border-slate-700 dark:text-slate-300">Cancelar</button>
+              <button type="submit" disabled={saving} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm text-white hover:bg-emerald-700 disabled:opacity-60">{saving ? "Guardando..." : "Guardar"}</button>
             </div>
           </form>
         </div>
