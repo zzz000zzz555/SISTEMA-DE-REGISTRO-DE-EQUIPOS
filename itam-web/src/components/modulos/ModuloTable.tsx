@@ -5,6 +5,7 @@ import type { FormEvent } from "react";
 import ExcelJS from "exceljs";
 import { Download, Eye, FileUp, Plus, Search, X, Filter } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { getSession } from "@/lib/auth-client";
 import { exportToExcel } from "@/lib/excel";
 import { Pagination, usePagination } from "@/components/ui/Pagination";
 import { MODULOS, type ModuloConfig } from "@/lib/modulos-config";
@@ -160,7 +161,16 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
   }
 
   function openCreate() {
-    setDraft(Object.fromEntries(createFields.map((field) => [field.key, ""])));
+    const s = getSession();
+    const nombre = s?.user?.nombres ? `${s.user.nombres} ${s.user.apellidos ?? ""}`.trim() : (s?.user?.username ?? "");
+    const initial = Object.fromEntries(createFields.map((field) => [field.key, ""]));
+    // Prefill usuario/responsable fields with logged-in user
+    for (const field of createFields) {
+      if (/responsable|usuario|registrad/i.test(field.key) && nombre) {
+        initial[field.key] = nombre;
+      }
+    }
+    setDraft(initial);
     setFormError("");
     setCreateOpen(true);
   }

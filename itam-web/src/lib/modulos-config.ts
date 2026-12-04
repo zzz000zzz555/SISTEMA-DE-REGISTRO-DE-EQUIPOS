@@ -36,7 +36,7 @@ export const MODULOS: Record<string, ModuloConfig> = {
       { key: "estado_conservacion", header: "Conservación", width: 14, badge: true },
       { key: "estado_bien", header: "Estado Bien", width: 14, badge: true },
       { key: "fecha_ingreso", header: "Ingreso", width: 12 },
-      { key: "responsable_evaluacion", header: "Responsable", width: 20 },
+      { key: "responsable_evaluacion", header: "Usuario que registró", width: 20 },
     ],
     selectOptions: {
       estado_conservacion: ["BUENO", "REGULAR", "MALO"],
