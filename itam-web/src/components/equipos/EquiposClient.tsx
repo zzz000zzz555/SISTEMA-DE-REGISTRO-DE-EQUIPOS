@@ -8,7 +8,22 @@ import { BarcodeLabel } from "./BarcodeLabel";
 import { WorkstationTree } from "./WorkstationTree";
 import { ActaCargo } from "./ActaCargo";
 import { createClient } from "@/lib/supabase/client";
-import type { InventarioView, Categoria, Marca, Modelo, Color, TipoEquipo, EstadoOperativo, Ubicacion } from "@/lib/types";
+import { ComboInput } from "@/components/ui/ComboInput";
+import type { InventarioView, Categoria, Marca, Modelo, Color, TipoEquipo, EstadoOperativo, Ubicacion, Usuario } from "@/lib/types";
+
+const TIPO_CONEXION_OPTS = ["RJ45", "Wi-Fi", "RJ45 / Wi-Fi", "Fibra Óptica", "USB"];
+const SISTEMA_OPERATIVO_OPTS = [
+  "Windows 11 Pro", "Windows 11 Home", "Windows 10 Pro", "Windows 10 Home", "Windows 10",
+  "Windows 7", "Windows Server 2019", "Windows Server 2022", "Ubuntu 22.04", "Ubuntu 24.04",
+  "Debian 12", "Linux Mint", "macOS",
+];
+const PROCESADOR_OPTS = [
+  "Intel Core i3", "Intel Core i5", "Intel Core i7", "Intel Core i9",
+  "AMD Ryzen 3", "AMD Ryzen 5", "AMD Ryzen 7", "Intel Celeron", "Intel Pentium",
+];
+const TIPO_RAM_OPTS = ["DDR2", "DDR3", "DDR4", "DDR5"];
+const TIPO_DISCO_OPTS = ["HDD", "SSD SATA", "SSD NVMe", "M.2 NVMe", "Externo USB"];
+const ESTADO_DISCO_OPTS = ["Bueno", "Regular", "Malo", "Crítico"];
 
 const SPEC_FIELDS: Record<string, { key: string; label: string; type?: string }[]> = {
   "Pantalla/Monitor": [
@@ -60,8 +75,9 @@ export function EquiposClient(props: {
   tipos: TipoEquipo[];
   estados: EstadoOperativo[];
   ubicaciones: Ubicacion[];
+  usuarios: Usuario[];
 }) {
-  const { inventario: initial, categorias, marcas, modelos, colores, tipos, estados, ubicaciones } = props;
+  const { inventario: initial, categorias, marcas, modelos, colores, tipos, estados, ubicaciones, usuarios } = props;
   const [inventario, setInventario] = useState(initial);
   const [catFilter, setCatFilter] = useState("");
   const [estadoFilter, setEstadoFilter] = useState("");
@@ -90,6 +106,7 @@ export function EquiposClient(props: {
     id_color: 0,
     id_estado: 0,
     id_ubicacion_actual: 0,
+    id_usuario_asignado: "",
     id_equipo_padre: "",
     centro_costo: "",
     nombre_equipo: "",
@@ -136,6 +153,11 @@ export function EquiposClient(props: {
   const modelosFiltrados = modelos.filter((m) => m.id_marca === form.id_marca && m.id_categoria === form.id_categoria);
   const tiposFiltrados = tipos.filter((t) => t.id_categoria === form.id_categoria);
   const pcs = inventario.filter((e) => e.categoria === "PC/Workstation");
+  const usuarioOpts = usuarios
+    .map((u) => ({ id: u.id_usuario, nombre: `${u.nombres} ${u.apellidos}`.trim() }))
+    .filter((u) => u.nombre);
+  const centroCostoOpts = [...new Set(inventario.map((e) => (e as any).centro_costo as string | null).filter(Boolean))] as string[];
+  const procesadorOpts = [...PROCESADOR_OPTS, ...inventario.map((e) => (e as any).procesador as string | null).filter(Boolean)] as string[];
 
   async function saveEquipo() {
     setSaveError("");
@@ -160,6 +182,7 @@ export function EquiposClient(props: {
       id_color: form.id_color || null,
       id_estado: form.id_estado,
       id_ubicacion_actual: form.id_ubicacion_actual,
+      id_usuario_asignado: form.id_usuario_asignado || null,
       id_equipo_padre: form.id_equipo_padre || null,
       centro_costo: form.centro_costo || null,
       nombre_equipo: form.nombre_equipo || null,
@@ -439,26 +462,34 @@ export function EquiposClient(props: {
                 <option value={0}>Ubicación</option>
                 {ubicaciones.map((u) => <option key={u.id_ubicacion} value={u.id_ubicacion}>{u.area_departamento}</option>)}
               </select>
+              <select value={form.id_usuario_asignado} onChange={(e) => setForm({ ...form, id_usuario_asignado: e.target.value })} className="border rounded-lg px-3 py-2 text-sm">
+                <option value="">Usuario asignado (sin asignar)</option>
+                {usuarioOpts.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}
+              </select>
               <select value={form.id_equipo_padre} onChange={(e) => setForm({ ...form, id_equipo_padre: e.target.value })} className="border rounded-lg px-3 py-2 text-sm">
                 <option value="">Sin equipo padre (independiente)</option>
                 {pcs.map((p) => <option key={p.id_equipo} value={p.id_equipo}>{p.codigo_patrimonial} - {p.marca}</option>)}
               </select>
-              <input placeholder="Tipo conexión" value={form.tipo_conexion} onChange={(e) => setForm({ ...form, tipo_conexion: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
+              <ComboInput value={form.tipo_conexion} onChange={(v) => setForm({ ...form, tipo_conexion: v })} options={TIPO_CONEXION_OPTS} placeholder="Tipo conexión" className="border rounded-lg px-3 py-2 text-sm" />
               <input placeholder="Dirección MAC" value={form.direccion_mac} onChange={(e) => setForm({ ...form, direccion_mac: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
               <input placeholder="Dirección IP" value={form.direccion_ip} onChange={(e) => setForm({ ...form, direccion_ip: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
-              <input placeholder="Centro de Costo" value={form.centro_costo} onChange={(e) => setForm({ ...form, centro_costo: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
+              <ComboInput value={form.centro_costo} onChange={(v) => setForm({ ...form, centro_costo: v })} options={centroCostoOpts} placeholder="Centro de Costo" className="border rounded-lg px-3 py-2 text-sm" />
               <input placeholder="Nombre del Equipo" value={form.nombre_equipo} onChange={(e) => setForm({ ...form, nombre_equipo: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
               <input placeholder="AnyDesk" value={form.anydesk} onChange={(e) => setForm({ ...form, anydesk: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
               <input placeholder="RustDesk" value={form.rustdesk} onChange={(e) => setForm({ ...form, rustdesk: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
-              <input placeholder="Sistema Operativo" value={form.sistema_operativo} onChange={(e) => setForm({ ...form, sistema_operativo: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
-              <input placeholder="Bits (32/64)" value={form.bits} onChange={(e) => setForm({ ...form, bits: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
-              <input placeholder="Procesador" value={form.procesador} onChange={(e) => setForm({ ...form, procesador: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
+              <ComboInput value={form.sistema_operativo} onChange={(v) => setForm({ ...form, sistema_operativo: v })} options={SISTEMA_OPERATIVO_OPTS} placeholder="Sistema Operativo" className="border rounded-lg px-3 py-2 text-sm" />
+              <select value={form.bits} onChange={(e) => setForm({ ...form, bits: e.target.value })} className="border rounded-lg px-3 py-2 text-sm">
+                <option value="">Bits (32/64)</option>
+                <option value="32">32 bits</option>
+                <option value="64">64 bits</option>
+              </select>
+              <ComboInput value={form.procesador} onChange={(v) => setForm({ ...form, procesador: v })} options={procesadorOpts} placeholder="Procesador" className="border rounded-lg px-3 py-2 text-sm" />
               <input placeholder="CPU (GHz)" value={form.cpu_ghz} onChange={(e) => setForm({ ...form, cpu_ghz: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
               <input placeholder="RAM (GB)" value={form.ram_gb} onChange={(e) => setForm({ ...form, ram_gb: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
-              <input placeholder="Tipo RAM" value={form.tipo_ram} onChange={(e) => setForm({ ...form, tipo_ram: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
+              <ComboInput value={form.tipo_ram} onChange={(v) => setForm({ ...form, tipo_ram: v })} options={TIPO_RAM_OPTS} placeholder="Tipo RAM" className="border rounded-lg px-3 py-2 text-sm" />
               <input placeholder="Disco Duro" value={form.disco_duro} onChange={(e) => setForm({ ...form, disco_duro: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
-              <input placeholder="Tipo Disco" value={form.tipo_disco} onChange={(e) => setForm({ ...form, tipo_disco: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
-              <input placeholder="Estado Disco" value={form.estado_disco} onChange={(e) => setForm({ ...form, estado_disco: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
+              <ComboInput value={form.tipo_disco} onChange={(v) => setForm({ ...form, tipo_disco: v })} options={TIPO_DISCO_OPTS} placeholder="Tipo Disco" className="border rounded-lg px-3 py-2 text-sm" />
+              <ComboInput value={form.estado_disco} onChange={(v) => setForm({ ...form, estado_disco: v })} options={ESTADO_DISCO_OPTS} placeholder="Estado Disco" className="border rounded-lg px-3 py-2 text-sm" />
               <input placeholder="Fecha Donación" type="date" value={form.fecha_donacion} onChange={(e) => setForm({ ...form, fecha_donacion: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
               <input placeholder="Fecha Alta" type="date" value={form.fecha_alta} onChange={(e) => setForm({ ...form, fecha_alta: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
               <input type="date" value={form.fecha_adquisicion} onChange={(e) => setForm({ ...form, fecha_adquisicion: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />

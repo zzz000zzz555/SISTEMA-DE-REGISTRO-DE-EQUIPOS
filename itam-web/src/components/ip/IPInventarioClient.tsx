@@ -4,6 +4,9 @@ import { useState, useMemo, useEffect } from "react";
 import { Plus, Search, Pencil, Unlock } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Pagination, usePagination } from "@/components/ui/Pagination";
+import { ComboInput } from "@/components/ui/ComboInput";
+
+const MARCAS_OPTS = ["HP", "Dell", "Lenovo", "Acer", "Asus", "Toshiba", "Epson", "Canon", "Brother", "Kyocera", "TP-Link", "Genérico"];
 
 const ESTADO_COLORS: Record<string, string> = {
   LIBRE: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300",
@@ -32,7 +35,7 @@ export type IPInventarioItem = {
   observacion: string | null;
 };
 
-export function IPInventarioClient({ items: initial }: { items: IPInventarioItem[] }) {
+export function IPInventarioClient({ items: initial, usuarios = [] }: { items: IPInventarioItem[]; usuarios?: { id_usuario: string; nombres: string; apellidos: string }[] }) {
   const [items, setItems] = useState(initial);
   const [subred, setSubred] = useState("IP0");
   const [search, setSearch] = useState("");
@@ -54,7 +57,19 @@ export function IPInventarioClient({ items: initial }: { items: IPInventarioItem
      i.codigo_patrimonial?.includes(search) || i.ubicacion?.toLowerCase().includes(search.toLowerCase()))
   ), [items, subred, search]);
 
-  const { page, setPage, pageSize, setPageSize, totalPages, start, end, paged, total } = usePagination(filtered, 50);
+  const { page, setPage, pageSize, setPageSize, totalPages, start, end, paged, total } = usePagination(filtered, 10);
+
+  const marcaOpts = useMemo(() => [...MARCAS_OPTS, ...items.map((i) => i.marca ?? "")], [items]);
+  const ubicacionOpts = useMemo(() => items.map((i) => i.ubicacion ?? ""), [items]);
+  const equipoOpts = useMemo(() => items.map((i) => i.nombre_equipo ?? ""), [items]);
+  const usuarioWindowsOpts = useMemo(() => items.map((i) => i.usuario_windows ?? ""), [items]);
+  const personalOpts = useMemo(
+    () => Array.from(new Set([
+      ...usuarios.map((u) => `${u.nombres} ${u.apellidos}`.trim()),
+      ...items.map((i) => i.personal_asignado ?? ""),
+    ].filter(Boolean))).sort((a, b) => a.localeCompare(b, "es")),
+    [usuarios, items]
+  );
 
   useEffect(() => {
     setPage(1);
@@ -347,19 +362,19 @@ export function IPInventarioClient({ items: initial }: { items: IPInventarioItem
               </div>
               <div>
                 <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">Ubicación</label>
-                <input value={form.ubicacion} onChange={(e) => setForm({ ...form, ubicacion: e.target.value })} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm" />
+                <ComboInput value={form.ubicacion} onChange={(v) => setForm({ ...form, ubicacion: v })} options={ubicacionOpts} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm" />
               </div>
               <div>
                 <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">Marca</label>
-                <input value={form.marca} onChange={(e) => setForm({ ...form, marca: e.target.value })} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm" />
+                <ComboInput value={form.marca} onChange={(v) => setForm({ ...form, marca: v })} options={marcaOpts} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm" />
               </div>
               <div>
                 <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">Nombre Equipo</label>
-                <input value={form.nombre_equipo} onChange={(e) => setForm({ ...form, nombre_equipo: e.target.value })} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm" />
+                <ComboInput value={form.nombre_equipo} onChange={(v) => setForm({ ...form, nombre_equipo: v })} options={equipoOpts} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm" />
               </div>
               <div>
                 <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">Usuario Windows</label>
-                <input value={form.usuario_windows} onChange={(e) => setForm({ ...form, usuario_windows: e.target.value })} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm" />
+                <ComboInput value={form.usuario_windows} onChange={(v) => setForm({ ...form, usuario_windows: v })} options={usuarioWindowsOpts} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm" />
               </div>
               <div>
                 <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">AnyDesk</label>
@@ -375,7 +390,11 @@ export function IPInventarioClient({ items: initial }: { items: IPInventarioItem
               </div>
               <div>
                 <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">Personal Asignado</label>
-                <input value={form.personal_asignado} onChange={(e) => setForm({ ...form, personal_asignado: e.target.value })} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm" />
+                <select value={form.personal_asignado} onChange={(e) => setForm({ ...form, personal_asignado: e.target.value })} className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-lg px-3 py-2 text-sm">
+                  <option value="">Sin asignar</option>
+                  {personalOpts.map((p) => <option key={p} value={p}>{p}</option>)}
+                  {form.personal_asignado && !personalOpts.includes(form.personal_asignado) && <option value={form.personal_asignado}>{form.personal_asignado}</option>}
+                </select>
               </div>
               <div className="col-span-2">
                 <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">Observación</label>

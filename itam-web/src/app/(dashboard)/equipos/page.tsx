@@ -17,7 +17,8 @@ export default function EquiposPage() {
       sb.from("tipos_equipo").select("*").eq("activo", true).order("nombre"),
       sb.from("estados_operativos").select("*").order("id_estado"),
       sb.from("ubicaciones").select("*").eq("activo", true).order("area_departamento"),
-    ]).then(([inv, cat, mar, mod, col, tip, est, ubi]) => {
+      sb.from("usuarios").select("id_usuario, nombres, apellidos, username, estado_cuenta").order("nombres"),
+    ]).then(([inv, cat, mar, mod, col, tip, est, ubi, usr]) => {
       setProps({
         inventario: inv.data ?? [],
         categorias: cat.data ?? [],
@@ -27,10 +28,10 @@ export default function EquiposPage() {
         tipos: tip.data ?? [],
         estados: est.data ?? [],
         ubicaciones: ubi.data ?? [],
+        usuarios: usr.data ?? [],
       });
     });
   }, []);
   if (!props) return <div className="text-slate-400">Cargando...</div>;
   return <EquiposClient {...props} />;
 }
-

@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { getSession } from "@/lib/auth-client";
 import { exportToExcel } from "@/lib/excel";
 import { Pagination, usePagination } from "@/components/ui/Pagination";
+import { ComboInput } from "@/components/ui/ComboInput";
 import { MODULOS, type ModuloConfig } from "@/lib/modulos-config";
 
 const ALIASES: Record<string, string> = {
@@ -74,6 +75,7 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
+  const [usuarioNombres, setUsuarioNombres] = useState<string[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const createFields = config.columns.filter((column) => !["numero_item", "item", "numero"].includes(column.key));
 
@@ -102,6 +104,25 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
     });
     return () => { active = false; };
   }, [config.orderBy, config.table]);
+
+  useEffect(() => {
+    const sb = createClient();
+    sb.from("usuarios").select("nombres, apellidos").order("nombres").then(({ data }) => {
+      setUsuarioNombres(
+        (data ?? [])
+          .map((u: { nombres?: string; apellidos?: string }) => `${u.nombres ?? ""} ${u.apellidos ?? ""}`.trim())
+          .filter(Boolean)
+      );
+    });
+  }, []);
+
+  const columnValues = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    for (const c of config.columns) {
+      map[c.key] = Array.from(new Set(items.map((i) => String(i[c.key] ?? "").trim()).filter(Boolean))).sort();
+    }
+    return map;
+  }, [items, config.columns]);
 
   const statusValues = useMemo(
     () => (statusField ? Array.from(new Set(items.map((i) => String(i[statusField] ?? "")).filter(Boolean))).sort() : []),
@@ -429,6 +450,9 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
               {createFields.map((field) => {
                 const required = config.requiredFields?.includes(field.key) ?? false;
                 const options = config.selectOptions?.[field.key];
+                const userField = /responsable|usuario|tecnico|registrad/i.test(field.key);
+                const comboField = /sede|ubicacion|centro_costo|area|tipo|marca|modelo|microred|eess|bloque|denominacion|establecimiento|condicion|insumo/i.test(field.key);
+                const comboOptions = userField ? usuarioNombres : comboField ? (columnValues[field.key] ?? []) : [];
                 const inputClass = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100";
                 return (
                   <label key={field.key} className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
@@ -438,6 +462,8 @@ export function ModuloTable({ modulo }: { modulo: keyof typeof MODULOS }) {
                         <option value="">Seleccionar...</option>
                         {options.map((option) => <option key={option} value={option}>{option}</option>)}
                       </select>
+                    ) : !field.key.startsWith("fecha_") && !field.key.includes("observacion") && !field.key.includes("detalle") && comboOptions.length > 0 ? (
+                      <ComboInput required={required} value={draft[field.key] ?? ""} onChange={(value) => setDraft((current) => ({ ...current, [field.key]: value }))} options={comboOptions} placeholder="Seleccionar o escribir..." className={inputClass} />
                     ) : field.key.includes("observacion") || field.key.includes("detalle") ? (
                       <textarea required={required} value={draft[field.key] ?? ""} onChange={(event) => setDraft((current) => ({ ...current, [field.key]: event.target.value }))} className={inputClass} rows={2} />
                     ) : (
