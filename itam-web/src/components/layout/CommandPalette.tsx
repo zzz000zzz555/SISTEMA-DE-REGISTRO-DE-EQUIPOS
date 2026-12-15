@@ -4,23 +4,34 @@ import { useEffect, useState } from "react";
 import { Command } from "cmdk";
 import { Search, Monitor, Wrench, Shield, Users, Boxes, FileText, Home } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { getSession } from "@/lib/auth-client";
 import { withBase } from "@/lib/utils";
 
 const nav = [
-  { href: "/dashboard", label: "Dashboard", icon: Home, group: "Módulos" },
-  { href: "/equipos", label: "Equipos Patrimoniales", icon: Monitor, group: "Módulos" },
-  { href: "/mantenimientos", label: "Mantenimientos", icon: Wrench, group: "Módulos" },
-  { href: "/catalogos", label: "Catálogos", icon: Boxes, group: "Módulos" },
-  { href: "/roles", label: "Roles y Permisos", icon: Shield, group: "Módulos" },
-  { href: "/modulos", label: "Gestión de Módulos", icon: Boxes, group: "Módulos" },
-  { href: "/usuarios", label: "Usuarios y Sesiones", icon: Users, group: "Módulos" },
-  { href: "/auditoria", label: "Auditoría Forense", icon: FileText, group: "Módulos" },
+  { href: "/dashboard", label: "Dashboard", icon: Home, group: "Módulos", adminOnly: false, perm: null as string | null },
+  { href: "/equipos", label: "Equipos Patrimoniales", icon: Monitor, group: "Módulos", adminOnly: false, perm: "EQUIPOS_VER" as string | null },
+  { href: "/mantenimientos", label: "Mantenimientos", icon: Wrench, group: "Módulos", adminOnly: false, perm: null as string | null },
+  { href: "/catalogos", label: "Catálogos", icon: Boxes, group: "Módulos", adminOnly: false, perm: null as string | null },
+  { href: "/roles", label: "Roles y Permisos", icon: Shield, group: "Módulos", adminOnly: true, perm: null as string | null },
+  { href: "/modulos", label: "Gestión de Módulos", icon: Boxes, group: "Módulos", adminOnly: true, perm: null as string | null },
+  { href: "/usuarios", label: "Usuarios y Sesiones", icon: Users, group: "Módulos", adminOnly: true, perm: "USUARIOS_ADMIN" as string | null },
+  { href: "/auditoria", label: "Auditoría Forense", icon: FileText, group: "Módulos", adminOnly: true, perm: "AUDITORIA_VER" as string | null },
 ];
+
+function isAdminSession() {
+  const s = getSession();
+  const roleName = (s?.rol?.nombre_rol ?? "").toUpperCase();
+  const nivel = s?.rol?.nivel_jerarquia ?? 99;
+  return s?.user?.id_rol === 1 || s?.user?.id_rol === 2 || nivel <= 2 || roleName.includes("ADMIN") || roleName.includes("JEFE");
+}
 
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [equipos, setEquipos] = useState<{ id_equipo: string; codigo_patrimonial: string; codigo_barras: string; numero_serie: string | null }[]>([]);
+  const admin = isAdminSession();
+  const permisos = getSession()?.permisos ?? [];
+  const visibleNav = nav.filter((n) => (!n.adminOnly || admin) && (!n.perm || admin || permisos.includes(n.perm)));
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -67,7 +78,7 @@ export function CommandPalette() {
           <Command.List className="max-h-80 overflow-y-auto p-2">
             <Command.Empty className="py-6 text-center text-sm text-slate-400">Sin resultados</Command.Empty>
             <Command.Group heading="Módulos" className="text-xs text-slate-400 px-2 py-1">
-              {nav.filter((n) => n.label.toLowerCase().includes(query.toLowerCase())).map((n) => (
+              {visibleNav.filter((n) => n.label.toLowerCase().includes(query.toLowerCase())).map((n) => (
                 <Command.Item
                   key={n.href}
                   onSelect={() => { window.location.href = withBase(`${n.href}/`); }}
