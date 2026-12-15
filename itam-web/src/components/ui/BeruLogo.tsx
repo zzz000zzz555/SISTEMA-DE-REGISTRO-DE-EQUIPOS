@@ -10,7 +10,6 @@ export function BeruLogo({ size = "md", inverse = false }: { size?: "sm" | "md" 
       </div>
       <div className="flex items-baseline gap-1.5">
         <span className={`${text} font-extrabold tracking-tight ${inverse ? "text-white" : "text-slate-900 dark:text-slate-100"}`}>BERU</span>
-        <span className={`text-[10px] font-semibold uppercase tracking-wider rounded px-1.5 py-0.5 ${inverse ? "text-indigo-200 bg-white/10 border border-white/20" : "text-indigo-600 bg-indigo-50 border border-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-300 dark:border-indigo-800"}`}>Enterprise v2.5</span>
       </div>
     </div>
   );
