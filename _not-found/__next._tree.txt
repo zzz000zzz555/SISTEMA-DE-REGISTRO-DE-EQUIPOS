@@ -1,5 +1,5 @@
-:HL["/SISTEMA-DE-REGISTRO-DE-EQUIPOS/_next/static/chunks/37lf14awo915_.css","style"]
+:HL["/SISTEMA-DE-REGISTRO-DE-EQUIPOS/_next/static/chunks/1hu60ssx7l4gu.css","style"]
 :HL["https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"/_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"CdGDV5T49YLh2HX95yVCc","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"ANosC7W1RLzmpvI2wRvix","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
